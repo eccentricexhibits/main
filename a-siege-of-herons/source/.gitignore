@@ -1,0 +1,5 @@
+sounds/
+work/
+__pycache__/
+*.wav
+*.png
