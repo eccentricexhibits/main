@@ -2,7 +2,8 @@
 
   film.py frame  <format> <seconds> out.png [scale]        one frame
   film.py sheet  out.jpg <scale> <from> <to> <step> [fmt]  contact sheet of the timeline
-  film.py render <format> [worker] [workers] [from] [to]   write every missing segment (10 s each) to $FL_OUT/<format>/
+  film.py render <format> [from] [to]                      write every missing segment (10 s each) to $FL_OUT/<format>/
+  film.py farm   <format> [workers] [from] [to]            the same with one worker per processor core, about twice as fast
   film.py join   <format>                                  join the segments into one silent master
 """
 import sys, os, time, subprocess, threading, queue
@@ -76,7 +77,7 @@ def grading(f, n): return fl.grade(f, expo=1.0, frame=n, grain=.0035)
 ENC = {"wide": ["-crf", "15.5"], "imax": ["-crf", "15.5"], "dome": ["-crf", "16.5"]}
 VBV = {"wide": 150000, "imax": 180000, "dome": 220000}                             # kbit/s: the ceiling, so that players keep up with the busiest seconds
 def encoder(f, path):
-    x = "aq-mode=3:aq-strength=0.9:sao=0:deblock=-2,-2:psy-rd=1.6:keyint=%d:min-keyint=1:open-gop=0:log-level=error:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited:vbv-maxrate=%d:vbv-bufsize=%d" % (f.fps*2, VBV[f.name], VBV[f.name])
+    x = os.environ.get("FL_X265", "")+"aq-mode=3:aq-strength=0.9:sao=0:deblock=-2,-2:psy-rd=1.6:keyint=%d:min-keyint=1:open-gop=0:log-level=error:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited:vbv-maxrate=%d:vbv-bufsize=%d" % (f.fps*2, VBV[f.name], VBV[f.name])
     return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p10le", "-s", f"{f.W}x{f.H}", "-r", str(f.fps), "-i", "-", "-c:v", "libx265", "-preset", os.environ.get("FL_PRESET", "superfast"), *ENC[f.name], "-x265-params", x, "-pix_fmt", "yuv420p10le", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "-f", "matroska", path], stdin=subprocess.PIPE)
 def segment(f, k, path):
     n0, n1 = int(round(k*SEG*f.fps)), int(round(min((k+1)*SEG, DUR)*f.fps)); tmp = path+".part"; p = encoder(f, tmp); Q = queue.Queue(3); bad = [0]
@@ -89,6 +90,16 @@ def segment(f, k, path):
     th = threading.Thread(target=pump); th.start()
     for n in range(n0, n1): A = compose(f, n/f.fps); bad[0] += fl.L.fl_nbad(); Q.put(fl.to_yuv10(A, grading(f, n)))
     Q.put(None); th.join(); assert p.wait() == 0, "encoder failed"; os.replace(tmp, path); return n1-n0, bad[0]
+def claim(path):
+    """Reserve a piece for this worker. A reservation left by a worker that no longer runs is taken over."""
+    l = path+".lock"
+    for _ in range(3):
+        try: fd = os.open(l, os.O_CREAT | os.O_EXCL | os.O_WRONLY); os.write(fd, str(os.getpid()).encode()); os.close(fd); return True
+        except FileExistsError:
+            try: os.kill(int(open(l).read()), 0); return False
+            except (ValueError, ProcessLookupError, FileNotFoundError):
+                if os.path.exists(l): os.remove(l)
+    return False
 def count(path): return int(subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-select_streams", "v:0", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip().strip(",") or 0)
 def main():
     c = sys.argv[1]
@@ -107,12 +118,18 @@ def main():
         while len(cells) % nc: cells.append(np.zeros_like(cells[0]))
         cv2.imwrite(sys.argv[2], np.vstack([np.hstack(cells[i:i+nc]) for i in range(0, len(cells), nc)])[..., ::-1], [1, 90])
     elif c == "render":
-        f = fl.FORMATS[sys.argv[2]]; me, of = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (0, 1); a, b = (float(sys.argv[5]), float(sys.argv[6])) if len(sys.argv) > 6 else (0, DUR); d = f"{OUT}/{f.name}"; os.makedirs(d, exist_ok=True)
+        f = fl.FORMATS[sys.argv[2]]; a, b = (float(sys.argv[3]), float(sys.argv[4])) if len(sys.argv) > 4 else (0, DUR); d = f"{OUT}/{f.name}"; os.makedirs(d, exist_ok=True)
         for k in range(int(a//SEG), int(np.ceil(b/SEG))):
             p = f"{d}/s{k:03d}.mkv"
-            if os.path.exists(p) or k % of != me: continue
-            t = time.time(); n, bad = segment(f, k, p); dt = time.time()-t; print(f"{time.strftime('%H:%M:%S')} {f.name} {k*SEG:.0f}s  {n} frames  {dt:.0f}s  {dt/n:.2f}s/frame  {os.path.getsize(p)/1e6:.0f} MB  {os.path.getsize(p)*8/1e6/(n/f.fps):.0f} Mbit/s  bad {bad}", flush=True)
+            if os.path.exists(d+"/STOP"): break                                    # a file with this name lets every worker finish its piece and leave
+            if os.path.exists(p) or not claim(p): continue
+            if os.path.exists(p): os.remove(p+".lock"); continue
+            t = time.time(); n, bad = segment(f, k, p); dt = time.time()-t; print(f"{time.strftime('%H:%M:%S')} {f.name} {k*SEG:.0f}s  {n} frames  {dt:.0f}s  {dt/n:.2f}s/frame  {os.path.getsize(p)/1e6:.0f} MB  {os.path.getsize(p)*8/1e6/(n/f.fps):.0f} Mbit/s  bad {bad}", flush=True); os.remove(p+".lock")
         print("DONE", f.name, flush=True)
+    elif c == "farm":       # one worker per processor core: about twice as fast as one worker that uses them all
+        n = int(sys.argv[3]) if len(sys.argv) > 3 else os.cpu_count(); env = dict(os.environ, OMP_NUM_THREADS="1", FL_X265="pools=1:frame-threads=1:")
+        W = [subprocess.Popen([sys.executable, os.path.abspath(__file__), "render", *sys.argv[2:3], *sys.argv[4:6]], env=env, preexec_fn=lambda i=i: os.sched_setaffinity(0, {i % os.cpu_count()})) for i in range(n)]
+        sys.exit(max(w.wait() for w in W))
     elif c == "join":
         f = fl.FORMATS[sys.argv[2]]; d = f"{OUT}/{f.name}"; S = [f"{d}/s{k:03d}.mkv" for k in range(int(np.ceil(DUR/SEG)))]; miss = [s for s in S if not os.path.exists(s)]; assert not miss, miss
         for i, s in enumerate(S): n = count(s); assert n == int(round(min((i+1)*SEG, DUR)*f.fps))-int(round(i*SEG*f.fps)), (s, n)

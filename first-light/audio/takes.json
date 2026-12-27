@@ -1,6 +1,6 @@
 {
 "a1": [
-"a1_calm@brits_1.wav",
+"a1_dots@brits_1.wav",
 0.0,
 5.12,
 0.88
@@ -12,9 +12,9 @@
 1.0
 ],
 "a3": [
-"a3_calm@brits_1.wav",
+"a3_alt1@brits_1.wav",
 0.0,
-5.92,
+7.2,
 1.0
 ],
 "a4": [
@@ -27,7 +27,7 @@
 "b1_calm@brits_1.wav",
 0.0,
 7.84,
-0.916
+0.8957
 ],
 "b2": [
 "b2_calm@brits_1.wav",
@@ -54,10 +54,10 @@
 1.0
 ],
 "e2": [
-"e2+f1_calm@brits_1.wav",
+"e2_dots@brits_2.wav",
 0.0,
-7.976,
-0.88
+8.96,
+0.9068
 ],
 "f1": [
 "e2+f1_calm@brits_1.wav",
@@ -78,10 +78,10 @@
 1.0
 ],
 "h1": [
-"h1_calm@brits_1.wav",
+"h1_dots@brits_1.wav",
 0.0,
-6.56,
-0.88
+7.52,
+1.0
 ],
 "h2": [
 "h2_calm@brits_1.wav",
@@ -96,10 +96,10 @@
 0.9481
 ],
 "j1": [
-"j1+j2_calm@brits_1.wav",
+"j1_dots@brits_2.wav",
 0.0,
-7.669,
-0.88
+9.6,
+0.9669
 ],
 "j2": [
 "j2_calm@brits_1.wav",
@@ -108,10 +108,10 @@
 0.88
 ],
 "k1": [
-"k1_calm@brits_1.wav",
+"k1_dots@brits_1.wav",
 0.0,
-10.72,
-0.88
+11.84,
+0.9605
 ],
 "k2": [
 "k2+k3_calm@brits_1.wav",
@@ -132,33 +132,33 @@
 1.0
 ],
 "l2": [
-"l2_calm@brits_1.wav",
+"l2_dots@brits_2.wav",
 0.0,
-4.48,
-0.88
+4.96,
+0.9125
 ],
 "m1": [
-"m1+n1_calm@brits_1.wav",
+"m1+n1_calm@brits_2.wav",
 0.0,
-2.261,
+2.433,
 1.0
 ],
 "n1": [
-"m1+n1_calm@brits_1.wav",
-2.261,
-12.16,
-0.9068
+"m1+n1_calm@brits_2.wav",
+2.433,
+11.84,
+0.9125
 ],
 "n2": [
-"n2+n3_calm@brits_1.wav",
+"n2_dots@brits_2.wav",
 0.0,
-7.753,
-0.88
+9.28,
+0.8848
 ],
 "n3": [
-"n3+n4_calm@brits_1.wav",
+"n3+n4_calm@brits_2.wav",
 0.0,
-5.6,
+5.086,
 1.0
 ],
 "n4a": [
@@ -168,21 +168,21 @@
 1.0
 ],
 "n4b": [
-"n4_calm@brits_1.wav",
-1.896,
-7.68,
+"n3+n4_calm@brits_2.wav",
+8.366,
+12.0,
 1.0
 ],
 "o1": [
-"o1_calm@brits_1.wav",
+"o1_dots@brits_1.wav",
 0.0,
-11.68,
-0.88
+13.76,
+1.0
 ],
 "p1": [
-"p1_calm@brits_1.wav",
+"p1_alt1@brits_1.wav",
 0.0,
-6.88,
+7.04,
 1.0
 ],
 "q1": [
@@ -216,10 +216,10 @@
 1.0
 ],
 "t3": [
-"t3_calm@brits_1.wav",
+"t3_dots@brits_2.wav",
 0.0,
-6.24,
-0.88
+8.48,
+1.0
 ],
 "t4": [
 "t4_calm@brits_1.wav",

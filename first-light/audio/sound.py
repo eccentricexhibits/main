@@ -32,7 +32,9 @@ def tempo(x, k):
     p = f"{WORK}/nar/_t"; os.makedirs(WORK+"/nar", exist_ok=True); sf.write(p+"0.wav", x, SR, subtype="FLOAT"); subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", p+"0.wav", "-af", f"rubberband=tempo={k:.4f}:pitchq=quality:formant=preserved:transients=smooth:phase=laminar:window=standard", "-c:a", "pcm_f32le", p+"1.wav"], check=True); return sf.read(p+"1.wav")[0]
 def narrator(key):
     """One narration line: trimmed, cleaned, levelled. TAKES[key] = [file, from, to, tempo] (seconds; all but the file optional)."""
-    q = TAKES[key]; x = load(SCR+"/vo/take/"+q[0], *(q[1:3] if len(q) > 1 else (0, None))); x = trim(x); x = tempo(x, q[3]) if len(q) > 3 else x; x = sosfiltfilt(butter(2, 72, "high", fs=SR, output="sos"), x); x = x-.22*sosfiltfilt(butter(1, [210, 420], "band", fs=SR, output="sos"), x); x = compress(loud(x, -20)); x = deess(x); x = x+.16*sosfilt(butter(1, 7000, "high", fs=SR, output="sos"), x); x = fade(loud(x, -20.), .008, .05)
+    q = TAKES[key]
+    if not os.path.exists(SCR+"/vo/take/"+q[0]): return load(f"{HERE}/narration/{key}.flac")      # without the raw takes, the finished line kept in the repository
+    x = load(SCR+"/vo/take/"+q[0], *(q[1:3] if len(q) > 1 else (0, None))); x = trim(x); x = tempo(x, q[3]) if len(q) > 3 else x; x = sosfiltfilt(butter(2, 72, "high", fs=SR, output="sos"), x); x = x-.22*sosfiltfilt(butter(1, [210, 420], "band", fs=SR, output="sos"), x); x = compress(loud(x, -20)); x = deess(x); x = x+.16*sosfilt(butter(1, 7000, "high", fs=SR, output="sos"), x); x = fade(loud(x, -20.), .008, .05)
     os.makedirs(WORK+"/nar", exist_ok=True); sf.write(f"{WORK}/nar/{key}.wav", x, SR, subtype="PCM_16"); return x
 def archive(f, a, b, lo=170, hi=6200, cut=12, lev=-22., fi=.05, fo=.15):
     """A historical recording: steady hiss turned down, the voice kept as it was."""

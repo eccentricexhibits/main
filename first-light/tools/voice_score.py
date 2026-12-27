@@ -7,7 +7,7 @@ torch.set_num_threads(int(sys.argv[1]) if len(sys.argv)>1 else 2); from distillm
 T={i:spoken(t) for i,_,t in LINES}; T["n4"]=""; T["n4a"]="And then, the mirror."; T["n4b"]="Eighteen segments of beryllium, coated in gold."; NUM={"344":"three hundred and forty four","18":"eighteen","280":"two hundred and eighty","700":"seven hundred","13.8":"thirteen point eight","1946":"nineteen forty six","1993":"nineteen ninety three","2021":"twenty twenty one","2026":"twenty twenty six","13":"thirteen","6,500":"six and a half thousand","5":"five","7":"seven","1":"one","50th":"fiftieth"}
 def N(s): return [x for w in s.lower().replace("-"," ").replace("\u2019","'").split() for x in re.sub(r"[^a-z0-9 ]","",NUM.get(w.strip(".,!?"),w)).split()]
 CACHE=json.load(open("vo/pick_cache.json")) if os.path.exists("vo/pick_cache.json") else {}; R={}
-for f in sorted(g for c in ("calm","dots","slow") for g in glob.glob(f"vo/take/*_{c}@brits_*.wav")):
+for f in sorted(g for c in ("calm","dots","slow","alt1","alt2") for g in glob.glob(f"vo/take/*_{c}@brits_*.wav")):
     b=f.split("/")[-1][:-4]; ids=b.split("_")[0].split("+"); j=f[:-4]+".asr.json"
     if any(i not in T for i in ids) or not os.path.exists(j): continue
     L=[k for i in ids for k in (["n4a","n4b"] if i=="n4" else [i])]; W=[w for s in json.load(open(j)) for w in s["words"]]; B=[(x,w[1],w[2]) for w in W for x in N(w[0])]; A=[(x,k) for k in L for x in N(T[k])]; hit={k:[] for k in L}; bad={k:0 for k in L}
