@@ -1,0 +1,87 @@
+"""Turn a flat telescope image into a volume: lift the stars off, split gas into depth layers, build relief maps.
+
+Every layer is made only from the original pixels; the depths are an artistic estimate, as in NASA's own fly-throughs."""
+import sys, os; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "engine"))
+import numpy as np, cv2, math, fl
+f32 = np.float32; IMG = fl.SCR + "/assets/img/"
+def load(name, width=None):
+    import tifffile
+    p = IMG+name; a = tifffile.imread(p) if p.endswith("tif") else cv2.imread(p, cv2.IMREAD_UNCHANGED)[..., 2::-1]; a = a[..., :3]
+    if a.dtype == np.uint16: a = (a >> 8).astype(np.uint8)
+    if width and a.shape[1] > width: a = cv2.resize(a, (width, int(round(a.shape[0]*width/a.shape[1]))), interpolation=cv2.INTER_AREA)
+    return a.astype(f32)/255
+def blur(a, s): return cv2.GaussianBlur(a, (0, 0), s, borderType=cv2.BORDER_REPLICATE) if s < 12 else cv2.resize(cv2.GaussianBlur(cv2.resize(a, None, fx=4/s, fy=4/s, interpolation=cv2.INTER_AREA), (0, 0), 4, borderType=cv2.BORDER_REPLICATE), a.shape[1::-1], interpolation=cv2.INTER_CUBIC)
+def fill(img, mask, levels=11):
+    """Push-pull interpolation: replace masked (True) pixels by a smooth continuation of their surroundings."""
+    w = (~mask).astype(f32); sq = img.ndim == 2; a = img[..., None] if sq else img; P = [(a*w[..., None], w)]
+    for _ in range(levels):
+        c, q = P[-1]
+        if min(q.shape) < 4: break
+        s = (max(1, (q.shape[1]+1)//2), max(1, (q.shape[0]+1)//2)); c2 = cv2.resize(cv2.GaussianBlur(c, (5, 5), 1.0), s, interpolation=cv2.INTER_AREA); c2 = c2.reshape(s[1], s[0], -1); q2 = cv2.resize(cv2.GaussianBlur(q, (5, 5), 1.0), s, interpolation=cv2.INTER_AREA); k = np.minimum(1, q2*3)/np.maximum(q2, 1e-6); P.append((c2*k[..., None], q2*k))
+    up = P[-1][0]/np.maximum(P[-1][1], 1e-6)[..., None]
+    for c, q in P[-2::-1]: u = cv2.resize(up, q.shape[::-1], interpolation=cv2.INTER_LINEAR).reshape(q.shape+(-1,)); up = c+u*(1-np.minimum(q, 1))[..., None]
+    return up[..., 0] if sq else up
+def spike_angles(res, stars, n=6):
+    """Find the diffraction-spike directions shared by the brightest stars."""
+    acc = np.zeros(360); H, W = res.shape
+    for x, y, r in stars[:14]:
+        for i, a in enumerate(np.radians(np.arange(0, 360, 1))):
+            d = np.linspace(2.5*r+4, 6*r+14, 24); xx, yy = (x+d*np.cos(a)).astype(int), (y-d*np.sin(a)).astype(int); ok = (xx >= 0) & (yy >= 0) & (xx < W) & (yy < H)
+            if ok.sum() > 12: acc[i] += np.median(res[yy[ok], xx[ok]])
+    acc = cv2.GaussianBlur(np.r_[acc, acc, acc].astype(f32)[None], (0, 0), 1.2)[0][360:720]; base = np.median(acc); pk = [i for i in range(360) if acc[i] == max(acc[(i+j) % 360] for j in range(-12, 13)) and acc[i] > base*1.35+0.004]; return sorted(pk, key=lambda i: -acc[i])[:n]
+def lift_stars(img, thr=0.09, white=0.86, bgk=41, maxpatch=260, atlas=6144, spikes=None, minpatch=5, sig=1.1, pcap=460, extra=(), reach=20, verbose=True):
+    """Separate stars from gas. Returns starless image, star table and a sprite atlas cut from the original pixels."""
+    H, W = img.shape[:2]; q = cv2.resize(img, (W//4, H//4), interpolation=cv2.INTER_AREA); bg = np.dstack([cv2.medianBlur((q[..., c]*255).astype(np.uint8), bgk) for c in range(3)]).astype(f32)/255; bg = cv2.resize(cv2.GaussianBlur(bg, (0, 0), 3), (W, H), interpolation=cv2.INTER_LINEAR)
+    L = img.max(-1); res = np.clip((img-bg).max(-1), 0, 1); S = cv2.GaussianBlur(L, (0, 0), sig)-cv2.GaussianBlur(L, (0, 0), sig*6)
+    # 1: saturated cores of the bright, spiked stars
+    core0 = cv2.morphologyEx((cv2.GaussianBlur(img.min(-1), (0, 0), 1.0) > white).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))); n, lab, st, ce = cv2.connectedComponentsWithStats(core0, connectivity=8); area = st[:, 4]; asp = np.maximum(st[:, 2], st[:, 3])/np.maximum(np.minimum(st[:, 2], st[:, 3]), 1); ids = np.flatnonzero((np.arange(n) > 0) & (area > 25) & (asp < 2.6)); xy1 = ce[ids]; core1 = np.sqrt(area[ids]/math.pi)*1.15
+    if len(xy1) > 1:                                                     # merge fragments of the same star
+        o = np.argsort(-core1); keep = []
+        for i in o:
+            if all(np.hypot(*(xy1[i]-xy1[k])) > 1.6*core1[k]+4 for k in keep): keep.append(i)
+        xy1, core1 = xy1[keep], core1[keep]
+    near = np.zeros((H, W), np.uint8)
+    for (x, y), r in zip(xy1, core1): cv2.circle(near, (int(x), int(y)), int(2.2*r+4), 1, -1)
+    # 2: ordinary stars, judged against the local texture of the gas
+    rms = np.sqrt(blur(np.minimum(np.abs(S), 0.12)**2, 48)); tl = np.maximum(thr, 3.2*rms); m = ((S > tl) & (near == 0)).astype(np.uint8); n, lab, st, ce = cv2.connectedComponentsWithStats(m, connectivity=8); area = st[:, 4]; bw, bh = st[:, 2], st[:, 3]; asp = np.maximum(bw, bh)/np.maximum(np.minimum(bw, bh), 1); dens = area/(bw*bh)
+    pk = np.zeros(n, f32); np.maximum.at(pk, lab.ravel(), S.ravel()); ok = (np.arange(n) > 0) & (area >= 3) & (((asp < 1.9) & (dens > 0.45)) | ((pk > 0.45) & (asp < 3)))
+    ids = np.flatnonzero(ok); core = np.r_[core1, np.sqrt(area[ids]/math.pi)]; xy = np.vstack([xy1.reshape(-1, 2), ce[ids]]); o = np.argsort(-core); core, xy = core[o], xy[o]; ids = np.arange(len(core)); print("  cores", len(core1), "small", len(o)-len(core1), end=";")
+    ang = spikes if spikes is not None else spike_angles(res, [(x, y, r) for (x, y), r in zip(xy, core)]); mask = np.zeros((H, W), np.uint8); size = np.zeros(len(ids)); th = np.radians(np.arange(0, 360, 6)); rb = cv2.GaussianBlur(res, (0, 0), 1.5)
+    for i, ((x, y), r) in enumerate(zip(xy, core)):
+        hal = 1.6*r+1.5
+        if r > 2.2:
+            for R in np.arange(1.5*r+2, 9*r+30, max(1.0, 0.3*r)):
+                xx, yy = np.clip((x+R*np.cos(th)).astype(int), 0, W-1), np.clip((y+R*np.sin(th)).astype(int), 0, H-1); hal = R
+                if np.percentile(rb[yy, xx], 35) < 0.035: break
+        cv2.circle(mask, (int(round(x)), int(round(y))), int(math.ceil(hal))+1, 1, -1); far = hal
+        if r > 2.6:
+            for a in ang:
+                ca, sa = math.cos(math.radians(a)), -math.sin(math.radians(a)); d = np.arange(hal, 40*r+60); xx, yy = (x+d*ca).astype(int), (y+d*sa).astype(int); k = (xx >= 0) & (yy >= 0) & (xx < W) & (yy < H); v = rb[yy[k], xx[k]]; vs = np.convolve(v, np.ones(9)/9, "same") if len(v) > 9 else v; bad = np.flatnonzero(vs < 0.022); e = d[k][bad[0]] if len(bad) else (d[k][-1] if k.any() else hal)
+                cv2.line(mask, (int(x), int(y)), (int(x+e*ca), int(y+e*sa)), 1, int(max(3, round(0.55*r)))); far = max(far, min(e, reach*r+16))
+        size[i] = far
+    for u, v, w, ln in extra:                                            # spikes of stars that sit just outside the frame
+        for a in ang: cv2.line(mask, (int(u*W), int(v*H)), (int(u*W+ln*W*math.cos(math.radians(a))), int(v*H-ln*W*math.sin(math.radians(a)))), 1, int(w))
+    mask = cv2.dilate(mask, np.ones((3, 3), np.uint8)) > 0; gas = fill(img, mask); gas = np.where(mask[..., None], np.minimum(gas, 1), img); diff = np.clip(img-gas, 0, 1)
+    lin = np.where(diff <= 0.04045, diff/12.92, ((diff+0.055)/1.055)**2.4); npatch = min(int((size >= minpatch).sum()), maxpatch); o = np.argsort(-size); A = np.zeros((atlas, atlas, 3), np.uint8); rect = np.zeros((len(ids), 4)); X = Y = 0; rowh = 0; kind = np.zeros(len(ids), int); flux = np.zeros((len(ids), 3)); placed = 0
+    for j, i in enumerate(o):
+        x, y = xy[i]; h = int(math.ceil(size[i]*1.04))+2
+        if j < npatch:
+            x0, y0 = int(round(x))-h, int(round(y))-h; p = np.zeros((2*h+1, 2*h+1, 3), f32); a0, b0, a1, b1 = max(x0, 0), max(y0, 0), min(x0+2*h+1, W), min(y0+2*h+1, H); p[b0-y0:b1-y0, a0-x0:a1-x0] = diff[b0:b1, a0:a1]
+            yy, xx = np.mgrid[-h:h+1, -h:h+1]; rr = np.hypot(xx, yy); hl = max(core[i]*5, 12); wd = np.clip((h-rr)/(0.12*h+1), 0, 1); w2 = np.zeros_like(rr); 
+            for a in ang: ca, sa = math.cos(math.radians(a)), -math.sin(math.radians(a)); al = xx*ca+yy*sa; pr = np.abs(-xx*sa+yy*ca); w2 = np.maximum(w2, np.where(al > 0, np.exp(-(pr/(0.45*core[i]+2.0))**4), 0))
+            w2 = np.maximum(w2, np.exp(-(rr/hl)**4)); p *= (wd*w2)[..., None]; s = min(1.0, pcap/(2*h+1)); 
+            if s < 1: p = cv2.resize(p, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+            ph, pw = p.shape[:2]
+            if X+pw+2 > atlas: X = 0; Y += rowh+2; rowh = 0
+            if Y+ph+2 <= atlas: A[Y:Y+ph, X:X+pw] = np.round(p*255); rect[i] = (X/atlas, Y/atlas, (X+pw)/atlas, (Y+ph)/atlas); X += pw+2; rowh = max(rowh, ph); kind[i] = 1; size[i] = h+0.5; placed += 1; continue
+        h = min(h, 9); a0, b0, a1, b1 = max(int(x)-h, 0), max(int(y)-h, 0), min(int(x)+h+1, W), min(int(y)+h+1, H); flux[i] = lin[b0:b1, a0:a1].sum((0, 1))
+    used = min(atlas, int(math.ceil((Y+rowh+2)/256))*256); A = A[:used]; rect[:, 1] *= atlas/used; rect[:, 3] *= atlas/used
+    if verbose: print(f"  {len(ids)} stars lifted, {placed} as sprites (atlas {atlas}x{used}), spikes at {ang}, masked {mask.mean()*100:.1f}%", flush=True)
+    tab = dict(uv=((xy+0.5)/[W, H]).astype(f32), size=(size/W).astype(f32), core=(core/W).astype(f32), kind=kind, rect=rect.astype(f32), flux=(flux/W/W*4e6).astype(f32)); return gas, tab, A, mask
+def bandpass(L, scales, weights): return sum(w*(blur(L, a)-blur(L, b)) for (a, b), w in zip(scales, weights))
+def norm01(a, lo=1, hi=99): p, q = np.percentile(a[::8, ::8], [lo, hi]); return np.clip((a-p)/(q-p+1e-9), 0, 1)
+def save(name, back=None, backD=None, front=None, alpha=None, frontD=None, stars=None, atlas=None, dw=2048, **extra):
+    u8 = lambda a: np.round(np.clip(a, 0, 1)*255).astype(np.uint8); d2 = lambda d: cv2.resize(np.dstack([d, d]).astype(f32), (dw, int(round(dw*d.shape[0]/d.shape[1]))), interpolation=cv2.INTER_AREA)
+    if back is not None: fl.make_tex(name+"_b", u8(back), 0, force=True); fl.make_tex(name+"_bd", d2(backD), 2, force=True)
+    if front is not None: fl.make_tex(name+"_f", np.dstack([u8(front), u8(alpha)]), 0, force=True); fl.make_tex(name+"_fd", d2(frontD), 2, force=True)
+    if atlas is not None: fl.make_tex(name+"_s", atlas, 0, force=True); np.savez(f"{fl.TEXD}/{name}_s.npz", **stars, **extra)

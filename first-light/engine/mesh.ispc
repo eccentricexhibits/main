@@ -1,0 +1,151 @@
+#include "common.isph"
+#include "embree4/rtcore.isph"
+// Spacecraft renderer: Embree ray tracing, GGX metals, crinkled foil, one bounce of environment light.
+struct Mat { float col[3]; float metal; float rough, bump, freq, emis; float col2[3]; float p0; int kind; int pad[3]; };
+struct Lobe { float dir[3]; float sharp; float col[3]; float pad; };
+struct World {
+  float sun[3]; float sunI; float sunc[3]; float sunr;       // direction, irradiance, colour, angular radius
+  float Ec[3]; float Er; float EM[9]; float Eon, Eamb, skyk; // Earth centre relative to craft (km), radius, rotation
+  float skyM[9]; float fill[3]; float pad;
+  int nlobe, frame, spp, bounces; Lobe lobes[6];
+};
+struct Geo { const float * uniform V; const float * uniform N; const float * uniform P0; const int * uniform I; const int * uniform mid; const int * uniform pbase; const float * uniform xf; const Mat * uniform mats; };
+
+struct Hit { bool ok; float t; int gp; int inst; float u, v; };
+inline void trace(uniform RTCScene sc, float3 O, float3 D, float tn, float tf, Hit &h) {
+  varying RTCRayHit r; r.ray.org_x=O.x; r.ray.org_y=O.y; r.ray.org_z=O.z; r.ray.dir_x=D.x; r.ray.dir_y=D.y; r.ray.dir_z=D.z; r.ray.tnear=tn; r.ray.tfar=tf; r.ray.time=0; r.ray.mask=-1; r.ray.flags=0; r.ray.id=0;
+  r.hit.geomID=RTC_INVALID_GEOMETRY_ID; r.hit.instID[0]=RTC_INVALID_GEOMETRY_ID; rtcIntersectV(sc, &r);
+  h.ok = r.hit.geomID != RTC_INVALID_GEOMETRY_ID; h.t = r.ray.tfar; h.gp = r.hit.primID; h.inst = r.hit.instID[0]; h.u = r.hit.u; h.v = r.hit.v;
+}
+inline bool occluded(uniform RTCScene sc, float3 O, float3 D, float tn, float tf) {
+  varying RTCRay r; r.org_x=O.x; r.org_y=O.y; r.org_z=O.z; r.dir_x=D.x; r.dir_y=D.y; r.dir_z=D.z; r.tnear=tn; r.tfar=tf; r.time=0; r.mask=-1; r.flags=0; r.id=0; rtcOccludedV(sc, &r); return r.tfar < 0;
+}
+struct Surf { float3 P, N, Ng, col, F0, em; float rough, metal; };
+
+static noinline float3 env(const uniform World * uniform w, const uniform Tex * uniform sky, const uniform Tex * uniform earth, float3 d, float blur) {
+  float3 o = {w->fill[0], w->fill[1], w->fill[2]};
+  float ecov = 0;
+  if (w->Eon > 0) {
+    uniform float3 C = umk3(w->Ec[0],w->Ec[1],w->Ec[2]); float b = dot3(d,C); float dd = dot3(C,C) - b*b; float r2 = w->Er*w->Er;
+    float lim = sqrt(max(dd,0.f)) - w->Er; float soft = max(blur*b*0.6f, 12.f); ecov = select(b > 0, sat(0.5f - lim/soft), 0.f);
+    float3 S = mk3(w->sun[0],w->sun[1],w->sun[2]); float e2 = 0; float3 ec = {0,0,0};
+    cif (ecov > 0) {
+      float t = b - sqrt(max(r2 - dd, 0.f)); float3 N = norm3(d*t - (float3)C);
+      float3 q = mk3(w->EM[0]*N.x+w->EM[1]*N.y+w->EM[2]*N.z, w->EM[3]*N.x+w->EM[4]*N.y+w->EM[5]*N.z, w->EM[6]*N.x+w->EM[7]*N.y+w->EM[8]*N.z);
+      float u = atan2(q.y,q.x)/TWOPI + 0.5f, v = 0.5f - asin(clamp(q.z,-1.f,1.f))/PI; float fp = max(blur*t/w->Er, 0.004f)*earth->w/TWOPI; RGBA c = tex_tri(earth, u, v, fp);
+      float nl = dot3(N,S); float k = max(nl,0.f)*w->sunI/PI; float rim = pow(1 - max(-dot3(N,d),0.f), 4.f);
+      ec = mk3(c.r*k*sstep(-0.05f,0.35f,nl) + 0.010f*k, c.g*k*sstep(-0.05f,0.25f,nl)*0.98f + 0.022f*k, c.b*k*1.05f + 0.05f*k); ec = ec + mk3(0.06f,0.13f,0.27f)*(rim*k*1.1f + 0.012f*w->sunI*sstep(-0.12f,0.2f,nl)); ec = ec*w->Eamb;
+    }
+    // atmosphere glow at the horizon
+    float hal = select(b > 0, exp(-max(lim,0.f)/max(9.f, soft*0.5f)), 0.f)*(1-ecov); float3 PT = norm3(d*b - (float3)C); float g = sat(dot3(PT,S)+0.15f)*w->sunI*0.05f*w->Eamb; o = o + mk3(0.25f,0.5f,1.f)*(hal*g);
+    o = o*(1-ecov) + ec*ecov;
+  }
+  if (w->skyk > 0) cif (ecov < 1) {
+    float3 q = mk3(w->skyM[0]*d.x+w->skyM[1]*d.y+w->skyM[2]*d.z, w->skyM[3]*d.x+w->skyM[4]*d.y+w->skyM[5]*d.z, w->skyM[6]*d.x+w->skyM[7]*d.y+w->skyM[8]*d.z);
+    float u = 0.5f - atan2(q.y,q.x)/TWOPI; u -= floor(u); float v = 0.5f - asin(clamp(q.z,-1.f,1.f))/PI; RGBA c = tex_tri(sky,u,v,max(blur,0.002f)*sky->w/TWOPI);
+    o = o + mk3(c.r,c.g,c.b)*(w->skyk*(1-ecov));
+  }
+  for (uniform int i = 0; i < w->nlobe; i++) { float c = d.x*w->lobes[i].dir[0]+d.y*w->lobes[i].dir[1]+d.z*w->lobes[i].dir[2]; uniform float s0 = w->lobes[i].sharp; float s = s0/(1.f+s0*blur*blur); float k = exp(s*(c-1.f))*(s/s0)*(1-ecov); o = o + mk3(w->lobes[i].col[0],w->lobes[i].col[1],w->lobes[i].col[2])*k; }
+  return o;
+}
+
+static noinline void surface(const uniform Geo * uniform g, const Hit &h, float3 O, float3 D, float pix, Surf &s) {
+  int gp = g->pbase[h.inst] + h.gp; int a = g->I[3*gp], b = g->I[3*gp+1], c = g->I[3*gp+2]; float wu = h.u, wv = h.v, ww = 1-wu-wv;
+  float3 A = mk3(g->V[3*a],g->V[3*a+1],g->V[3*a+2]), B = mk3(g->V[3*b],g->V[3*b+1],g->V[3*b+2]), C = mk3(g->V[3*c],g->V[3*c+1],g->V[3*c+2]);
+  float3 n = norm3(mk3(g->N[3*a]*ww+g->N[3*b]*wu+g->N[3*c]*wv, g->N[3*a+1]*ww+g->N[3*b+1]*wu+g->N[3*c+1]*wv, g->N[3*a+2]*ww+g->N[3*b+2]*wu+g->N[3*c+2]*wv));
+  float3 gn = norm3(cross3(B-A, C-A)); float3 po = mk3(g->P0[3*a]*ww+g->P0[3*b]*wu+g->P0[3*c]*wv, g->P0[3*a+1]*ww+g->P0[3*b+1]*wu+g->P0[3*c+1]*wv, g->P0[3*a+2]*ww+g->P0[3*b+2]*wu+g->P0[3*c+2]*wv);
+  int mi = g->mid[gp]; Mat m = g->mats[mi]; float3 col = mk3(m.col[0],m.col[1],m.col[2]); float rough = m.rough, metal = m.metal;
+  // procedural detail in rest-pose coordinates, faded out below pixel size
+  float dist = h.t; float det = sat(1.5f - pix*dist*m.freq*1.2f);
+  if (any(m.bump > 0)) {
+    float f = m.freq; float3 q = po*f; float e = 0.02f; float amp = m.bump*det;
+    cif (m.bump > 0) {
+      // crinkle: ridged noise gives flat facets with sharp creases, like multilayer insulation
+      float n0 = noise3(q.x,q.y,q.z), nx = noise3(q.x+e,q.y,q.z), ny = noise3(q.x,q.y+e,q.z), nz = noise3(q.x,q.y,q.z+e);
+      float3 q2 = q*2.7f + 5.1f; float r0 = abs(noise3(q2.x,q2.y,q2.z)), rx = abs(noise3(q2.x+e,q2.y,q2.z)), ry = abs(noise3(q2.x,q2.y+e,q2.z)), rz = abs(noise3(q2.x,q2.y,q2.z+e));
+      float3 gr = mk3((nx-n0)+0.45f*(rx-r0), (ny-n0)+0.45f*(ry-r0), (nz-n0)+0.45f*(rz-r0))*(amp/e); n = norm3(n - (gr - n*dot3(gr,n)));
+      if (any(m.kind == 1)) { float ao = sat(0.75f + 0.9f*r0); col = col*select(m.kind == 1, ao, 1.f); }
+    }
+  }
+  cif (m.kind == 3) { // solar cells: p0 = cell pitch, col2 = grid colour
+    float px = select(abs(gn.x) > 0.7f, po.y, po.x), py = select(abs(gn.z) > 0.7f, po.y, po.z); float gx = px/m.p0, gy = py/(m.p0*0.55f); gx = abs(gx - floor(gx) - 0.5f); gy = abs(gy - floor(gy) - 0.5f);
+    float w = 0.035f; float aa = pix*dist/m.p0; float ln = max(sstep(0.5f-w-aa, 0.5f-w+aa, gx), sstep(0.5f-w*1.8f-aa*1.8f, 0.5f-w*1.8f+aa*1.8f, gy)); ln *= sat(1.6f - aa*3.f) ; col = col + (mk3(m.col2[0],m.col2[1],m.col2[2]) - col)*ln*0.75f; rough = rough + 0.25f*ln;
+    unsigned int hh = hash3((int)floor(px/m.p0), (int)floor(py/(m.p0*0.55f)), 7); col = col*(0.86f + 0.28f*((hh & 255)/255.f));
+  }
+  cif (m.kind == 4) { // panelled hull: faint seams and tone variation, p0 = panel size
+    float gx = po.x/m.p0, gy = po.y/m.p0, gz = po.z/m.p0; unsigned int hh = hash3((int)floor(gx),(int)floor(gy),(int)floor(gz)); col = col*(0.90f + 0.16f*((hh&255)/255.f));
+  }
+  // to world
+  int xi = 12*h.inst; float3 X = mk3(g->xf[xi],g->xf[xi+4],g->xf[xi+8]), Y = mk3(g->xf[xi+1],g->xf[xi+5],g->xf[xi+9]), Z = mk3(g->xf[xi+2],g->xf[xi+6],g->xf[xi+10]);
+  n = norm3(X*n.x+Y*n.y+Z*n.z); gn = norm3(X*gn.x+Y*gn.y+Z*gn.z); 
+  float fl = select(dot3(gn,D) > 0, -1.f, 1.f); gn = gn*fl; n = sel3(dot3(n,gn) < 0, n*-1.f, n);
+  float nd = dot3(n,D); n = sel3(nd > -0.02f, norm3(n - D*(nd+0.03f)), n);
+  s.P = O + D*h.t; s.N = n; s.Ng = gn; s.col = col; s.rough = rough; s.metal = metal; s.F0 = mix3(mk3(0.045f,0.045f,0.045f), col, metal); s.em = col*m.emis;
+}
+inline void basis(float3 n, float3 &t, float3 &b) { float s = select(n.z >= 0, 1.f, -1.f); float a = -1.f/(s+n.z); float c = n.x*n.y*a; t = mk3(1+s*n.x*n.x*a, s*c, -s*n.x); b = mk3(c, s+n.y*n.y*a, -n.y); }
+
+inline float3 sunlit(const uniform World * uniform w, const Surf &s, float3 V, float vis) {
+  float3 S = mk3(w->sun[0],w->sun[1],w->sun[2]); float nl = max(dot3(s.N,S),0.f); float3 H = norm3(S+V); float nh = max(dot3(s.N,H),0.f), nv = max(dot3(s.N,V),0.02f), vh = max(dot3(V,H),0.f);
+  float a = max(s.rough*s.rough, 0.004f); float a2 = a*a; float d = nh*nh*(a2-1)+1; float D_ = a2/(PI*d*d); float k = a*0.5f; float Gv = 1.f/((nl*(1-k)+k)*(nv*(1-k)+k)*4.f);
+  float fr = pow(1-vh,5.f); float3 F = s.F0 + (mk3(1,1,1)-s.F0)*fr; float3 dif = s.col*((1-s.metal)/PI);
+  float3 o = (dif + F*(min(D_*Gv, 400.f)))*(nl*w->sunI*vis); return mk3(o.x*w->sunc[0],o.y*w->sunc[1],o.z*w->sunc[2]);
+}
+static noinline float3 shade2(uniform RTCScene sc, const uniform Geo * uniform g, const uniform World * uniform w, const uniform Tex * uniform sky, const uniform Tex * uniform earth, const Hit &h, float3 O, float3 D, float pix) {
+  // cheap shading for surfaces seen in reflections or lighting other surfaces
+  Surf s; surface(g,h,O,D,pix,s); float3 S = mk3(w->sun[0],w->sun[1],w->sun[2]); float vis = 0; cif (dot3(s.Ng,S) > 0) vis = select(occluded(sc, s.P + s.Ng*2e-3f, S, 1e-3f, 1e4f), 0.f, 1.f);
+  float3 o = sunlit(w,s,D*-1.f,vis); float3 e = env(w,sky,earth,s.N,1.2f); float3 R = D - s.N*(2*dot3(D,s.N)); float3 er = env(w,sky,earth,R,max(s.rough,0.15f)*1.2f);
+  float3 dif = s.col*(1-s.metal); return o + mk3(dif.x*e.x,dif.y*e.y,dif.z*e.z)*0.6f + mk3(s.F0.x*er.x,s.F0.y*er.y,s.F0.z*er.z)*0.6f + s.em;
+}
+
+// Which 16x16 tiles contain geometry?
+export uniform int mesh_probe(const uniform Cam * uniform c, uniform RTCScene sc, uniform int x0, uniform int y0, uniform int x1, uniform int y1, uniform int step) {
+  uniform int hitc = 0; const uniform float org[3] = {0,0,0};
+  for (uniform int y = y0; y < y1; y += step) { 
+    foreach (i = 0 ... (x1-x0+step-1)/step) { float3 d; float m; cam_ray(c, x0+i*step+0.5f, y+0.5f, d, m); cif (m > 0) { if (occluded(sc, mk3(0,0,0), d, 1e-3f, 1e6f)) hitc += 1; } }
+    if (hitc > 0) return 1; }
+  return 0;
+}
+task void dummy_task() {}
+export void mesh_tile(const uniform Cam * uniform c, uniform RTCScene sc, const uniform Geo * uniform g, const uniform World * uniform w, const uniform Tex * uniform sky, const uniform Tex * uniform earth,
+                      uniform float R[], uniform float G[], uniform float B[], uniform int x0, uniform int y0, uniform int x1, uniform int y1, uniform float expo) {
+  uniform float inv = 1.f/w->spp;
+  foreach (y = y0 ... y1, x = x0 ... x1) {
+    float cov = 0; float3 sum = {0,0,0}; unsigned int sd = ((unsigned int)x*73856093u) ^ ((unsigned int)y*19349663u) ^ ((unsigned int)w->frame*83492791u) | 1; xs(sd); xs(sd); xs(sd);
+    float c1 = rnd(sd), c2 = rnd(sd), c3 = rnd(sd), c4 = rnd(sd), c5 = rnd(sd), c6 = rnd(sd); float mm = 1;
+    float pix = cam_pix(c, x+0.5f, y+0.5f);
+    for (uniform int i = 0; i < w->spp; i++) {
+      // R2 low-discrepancy sequence, decorrelated per pixel
+      uniform float ii = i + 0.5f; float ax = c1 + ii*0.7548777f, ay = c2 + ii*0.5698403f; ax -= floor(ax); ay -= floor(ay);
+      float3 d; float m; cam_ray(c, x+ax, y+ay, d, m); mm = m; Hit h; h.ok = false;
+      cif (m > 0) {
+        trace(sc, mk3(0,0,0), d, 1e-3f, 1e6f, h);
+        cif (h.ok) {
+          cov += inv; Surf s; surface(g,h,mk3(0,0,0),d,pix,s); float3 V = d*-1.f; float3 Po = s.P + s.Ng*max(1e-3f, h.t*2e-5f);
+          float3 S = mk3(w->sun[0],w->sun[1],w->sun[2]); float3 T0,B0; basis(S,T0,B0); float b1 = c3 + ii*0.8191725f, b2 = c4 + ii*0.6710436f; b1 -= floor(b1); b2 -= floor(b2);
+          float vis = 0; cif (w->sunI > 0 && dot3(s.Ng,S) > 0 && dot3(s.N,S) > 0) { float rr = w->sunr*sqrt(b1); float ss,cc; sincos(TWOPI*b2,&ss,&cc); vis = select(occluded(sc,Po,norm3(S+T0*(rr*cc)+B0*(rr*ss)),1e-3f,1e4f),0.f,1.f); }
+          float3 o = sunlit(w,s,V,vis) + s.em;
+          float u1 = c5 + ii*0.5497005f, u2 = c6 + ii*0.8812715f; u1 -= floor(u1); u2 -= floor(u2);
+          // diffuse bounce
+          cif (s.metal < 0.99f) {
+            float3 T1,B1; basis(s.N,T1,B1); float r = sqrt(u1); float ss,cc; sincos(TWOPI*u2,&ss,&cc); float3 wd = norm3(T1*(r*cc)+B1*(r*ss)+s.N*sqrt(max(1-u1,0.f))); Hit h2; trace(sc,Po,wd,1e-3f,1e4f,h2); float3 L;
+            cif (h2.ok) L = shade2(sc,g,w,sky,earth,h2,Po,wd,0.02f); else L = env(w,sky,earth,wd,0.5f);
+            float3 k = s.col*(1-s.metal); o = o + mk3(k.x*L.x,k.y*L.y,k.z*L.z);
+          }
+          // specular bounce (GGX half-vector sample)
+          { float a = max(s.rough*s.rough,0.0004f); float q = sqrt((1-u2)/(1+(a*a-1)*u2)); q = min(q,1.f); float sq = sqrt(max(1-q*q,0.f)); float ss,cc; sincos(TWOPI*u1,&ss,&cc); float3 T1,B1; basis(s.N,T1,B1); float3 H = norm3(T1*(sq*cc)+B1*(sq*ss)+s.N*q);
+            float3 rd = d - H*(2*dot3(d,H)); float nr = dot3(rd,s.Ng); rd = sel3(nr < 0.01f, norm3(rd + s.Ng*(0.02f-nr)), rd); float fr = pow(1-sat(dot3(V,H)),5.f)*(1-0.7f*s.rough); float3 F = s.F0 + (mk3(1,1,1)-s.F0)*fr;
+            Hit h2; trace(sc,Po,rd,1e-3f,1e4f,h2); float3 L; cif (h2.ok) L = shade2(sc,g,w,sky,earth,h2,Po,rd,pix+s.rough*0.2f); else L = env(w,sky,earth,rd,a*0.6f);
+            o = o + mk3(F.x*L.x,F.y*L.y,F.z*L.z); }
+          o = mk3(min(o.x,60.f),min(o.y,60.f),min(o.z,60.f)); sum = sum + o*inv;
+        }
+      }
+    }
+    cif (cov > 0) { int o = y*c->W + x; 
+      #pragma ignore warning(perf)
+      R[o] = (R[o]*(1-cov) + sum.x*expo)*mm;
+      #pragma ignore warning(perf)
+      G[o] = (G[o]*(1-cov) + sum.y*expo)*mm;
+      #pragma ignore warning(perf)
+      B[o] = (B[o]*(1-cov) + sum.z*expo)*mm; }
+  }
+}

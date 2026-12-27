@@ -1,0 +1,119 @@
+// Shared types and helpers for the First Light renderer.
+#pragma once
+#undef PI
+#define PI 3.14159265358979f
+#define TWOPI 6.28318530717959f
+
+struct Cam {           // one struct drives all three formats
+  int W, H, proj, pad; // proj 0 = rectilinear lens, 1 = 180-degree equidistant fisheye (dome master)
+  float cx, cy, f, rad;
+  float right[3], up[3], fwd[3];
+};
+
+struct Tex {
+  const unsigned int32 * uniform data;
+  int w, h, nlev, fmt; // fmt 0 = sRGB8+A8, 1 = RGB9E5 HDR, 2 = two unorm16
+  int wrapx, pad;
+  int off[16], lw[16], lh[16];
+};
+
+typedef float<3> float3;
+inline float dot3(float3 a, float3 b) { return a.x*b.x + a.y*b.y + a.z*b.z; }
+inline uniform float dot3(uniform float3 a, uniform float3 b) { return a.x*b.x + a.y*b.y + a.z*b.z; }
+inline float3 cross3(float3 a, float3 b) { float3 r = {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x}; return r; }
+inline float3 norm3(float3 a) { return a * rsqrt(max(dot3(a,a), 1e-20f)); }
+inline float3 mk3(float x, float y, float z) { float3 r = {x,y,z}; return r; }
+inline uniform float3 umk3(uniform float x, uniform float y, uniform float z) { uniform float3 r = {x,y,z}; return r; }
+inline float sat(float x) { return clamp(x, 0.f, 1.f); }
+inline float sstep(float a, float b, float x) { float t = sat((x-a)/(b-a)); return t*t*(3.f-2.f*t); }
+inline float3 sel3(bool c, float3 a, float3 b) { float3 r; r.x = select(c,a.x,b.x); r.y = select(c,a.y,b.y); r.z = select(c,a.z,b.z); return r; }
+inline float3 mix3(float3 a, float3 b, float t) { return a + (b-a)*t; }
+
+inline void cam_ray(const uniform Cam * uniform c, float x, float y, float3 &d, float &mask) {
+  float u = x - c->cx, v = c->cy - y, w;
+  if (c->proj == 0) { u /= c->f; v /= c->f; float il = rsqrt(u*u + v*v + 1.f); u *= il; v *= il; w = il; mask = 1.f; }
+  else {
+    float r = sqrt(u*u + v*v), th = r / c->rad * (PI*0.5f), s, cc; sincos(th, &s, &cc);
+    float k = select(r > 1e-3f, s / max(r, 1e-3f), (PI*0.5f) / c->rad);
+    u *= k; v *= k; w = cc; mask = sat(c->rad - r + 0.5f);
+  }
+  d.x = c->right[0]*u + c->up[0]*v + c->fwd[0]*w;
+  d.y = c->right[1]*u + c->up[1]*v + c->fwd[1]*w;
+  d.z = c->right[2]*u + c->up[2]*v + c->fwd[2]*w;
+}
+// radians covered by one pixel at this ray (used for texture filtering)
+inline float cam_pix(const uniform Cam * uniform c, float x, float y) {
+  if (c->proj == 0) { float u = (x-c->cx)/c->f, v = (c->cy-y)/c->f; return 1.f / (c->f * (1.f + u*u + v*v)); }
+  return (PI*0.5f) / c->rad;
+}
+
+inline float srgb2lin(float c) { return c*(c*(c*0.305306011f + 0.682171111f) + 0.012522878f); }
+
+struct RGBA { float r, g, b, a; };
+
+inline void tex_fetch(const uniform Tex * uniform T, int off, int w, int h, int x, int y, float &r, float &g, float &b, float &a) {
+  if (T->wrapx) { x = select(x < 0, x + w, x); x = select(x >= w, x - w, x); } else x = clamp(x, 0, w-1);
+  y = clamp(y, 0, h-1);
+  unsigned int32 t = T->data[off + y*w + x];
+  if (T->fmt == 0) {
+    r = (t & 255) * (1.f/255.f); g = ((t>>8) & 255) * (1.f/255.f); b = ((t>>16) & 255) * (1.f/255.f); a = (t>>24) * (1.f/255.f);
+    r = srgb2lin(r); g = srgb2lin(g); b = srgb2lin(b);
+  } else if (T->fmt == 1) {
+    int e = (int)(t >> 27); float s = floatbits((e - 24 + 127) << 23);
+    r = (t & 511) * s; g = ((t>>9) & 511) * s; b = ((t>>18) & 511) * s; a = 1.f;
+  } else { r = (t & 65535) * (1.f/65535.f); g = (t >> 16) * (1.f/65535.f); b = 0; a = 1.f; }
+}
+
+static noinline RGBA tex_bilin(const uniform Tex * uniform T, float u, float v, int lev) {
+  int off = T->off[lev], w = T->lw[lev], h = T->lh[lev];
+  float x = u*w - 0.5f, y = v*h - 0.5f; float fx = floor(x), fy = floor(y); int ix = (int)fx, iy = (int)fy; fx = x - fx; fy = y - fy;
+  float r0,g0,b0,a0,r1,g1,b1,a1,r2,g2,b2,a2,r3,g3,b3,a3;
+  tex_fetch(T,off,w,h,ix,iy,r0,g0,b0,a0); tex_fetch(T,off,w,h,ix+1,iy,r1,g1,b1,a1);
+  tex_fetch(T,off,w,h,ix,iy+1,r2,g2,b2,a2); tex_fetch(T,off,w,h,ix+1,iy+1,r3,g3,b3,a3);
+  float w0=(1-fx)*(1-fy), w1=fx*(1-fy), w2=(1-fx)*fy, w3=fx*fy;
+  RGBA o; o.r=r0*w0+r1*w1+r2*w2+r3*w3; o.g=g0*w0+g1*w1+g2*w2+g3*w3; o.b=b0*w0+b1*w1+b2*w2+b3*w3; o.a=a0*w0+a1*w1+a2*w2+a3*w3; return o;
+}
+// cubic B-spline (4 bilinear taps) -- smooth, artefact-free magnification
+static noinline RGBA tex_bicubic(const uniform Tex * uniform T, float u, float v, int lev) {
+  int w = T->lw[lev], h = T->lh[lev];
+  float x = u*w - 0.5f, y = v*h - 0.5f; float fx = floor(x), fy = floor(y); float tx = x-fx, ty = y-fy;
+  float ax=1-tx, ay=1-ty;
+  float wx0=ax*ax*ax/6, wx1=(4-6*tx*tx+3*tx*tx*tx)/6, wx3=tx*tx*tx/6, wx2=1-wx0-wx1-wx3;
+  float wy0=ay*ay*ay/6, wy1=(4-6*ty*ty+3*ty*ty*ty)/6, wy3=ty*ty*ty/6, wy2=1-wy0-wy1-wy3;
+  float gx0=wx0+wx1, gx1=wx2+wx3, gy0=wy0+wy1, gy1=wy2+wy3;
+  float u0=(fx-1+wx1/gx0+0.5f)/w, u1=(fx+1+wx3/gx1+0.5f)/w, v0=(fy-1+wy1/gy0+0.5f)/h, v1=(fy+1+wy3/gy1+0.5f)/h;
+  RGBA a=tex_bilin(T,u0,v0,lev), b=tex_bilin(T,u1,v0,lev), c=tex_bilin(T,u0,v1,lev), d=tex_bilin(T,u1,v1,lev), o;
+  float w00=gx0*gy0, w10=gx1*gy0, w01=gx0*gy1, w11=gx1*gy1;
+  o.r=a.r*w00+b.r*w10+c.r*w01+d.r*w11; o.g=a.g*w00+b.g*w10+c.g*w01+d.g*w11; o.b=a.b*w00+b.b*w10+c.b*w01+d.b*w11; o.a=a.a*w00+b.a*w10+c.a*w01+d.a*w11; return o;
+}
+// trilinear; fp = footprint in level-0 texels. Magnified areas use the smooth cubic.
+static noinline RGBA tex_tri(const uniform Tex * uniform T, float u, float v, float fp) {
+  float l = clamp(log(max(fp, 1e-4f)) * 1.442695f, 0.f, (uniform float)(T->nlev-1)); 
+  int l0 = (int)l; float t = l - l0; int l1 = min(l0+1, T->nlev-1);
+  RGBA a;
+  cif (fp < 0.75f) a = tex_bicubic(T,u,v,0);
+  else { 
+    a = tex_bilin(T,u,v,l0); 
+    cif (t > 0.02f) { RGBA b = tex_bilin(T,u,v,l1); a.r += (b.r-a.r)*t; a.g += (b.g-a.g)*t; a.b += (b.b-a.b)*t; a.a += (b.a-a.a)*t; }
+  }
+  return a;
+}
+
+// ---- noise ----
+inline unsigned int hash3(int x, int y, int z) { unsigned int h = (unsigned int)x*374761393u + (unsigned int)y*668265263u + (unsigned int)z*2147483647u; h = (h ^ (h>>13))*1274126177u; return h ^ (h>>16); }
+inline float gradn(int x, int y, int z, float fx, float fy, float fz) {
+  unsigned int h = hash3(x,y,z) & 15; float u = select(h < 8, fx, fy), v = select(h < 4, fy, select(h == 12 || h == 14, fx, fz));
+  return select((h&1) != 0, -u, u) + select((h&2) != 0, -v, v);
+}
+static noinline float noise3(float x, float y, float z) {
+  float fx=floor(x), fy=floor(y), fz=floor(z); int ix=(int)fx, iy=(int)fy, iz=(int)fz; x-=fx; y-=fy; z-=fz;
+  float u=x*x*x*(x*(x*6-15)+10), v=y*y*y*(y*(y*6-15)+10), w=z*z*z*(z*(z*6-15)+10);
+  float a=gradn(ix,iy,iz,x,y,z), b=gradn(ix+1,iy,iz,x-1,y,z), c=gradn(ix,iy+1,iz,x,y-1,z), d=gradn(ix+1,iy+1,iz,x-1,y-1,z);
+  float e=gradn(ix,iy,iz+1,x,y,z-1), f=gradn(ix+1,iy,iz+1,x-1,y,z-1), g=gradn(ix,iy+1,iz+1,x,y-1,z-1), h=gradn(ix+1,iy+1,iz+1,x-1,y-1,z-1);
+  a+=(b-a)*u; c+=(d-c)*u; e+=(f-e)*u; g+=(h-g)*u; a+=(c-a)*v; e+=(g-e)*v; return a+(e-a)*w;
+}
+inline float fbm(float x, float y, float z, uniform int oct) { float s=0; uniform float a=0.5f, f=1; for (uniform int i=0;i<oct;i++) { s += a*noise3(x*f,y*f,z*f); a*=0.5f; f*=2.03f; } return s; }
+// interleaved gradient noise: cheap, well-distributed dither
+inline float ign(float x, float y, uniform float fr) { x += 5.588238f*fr; y += 5.588238f*fr; float v = 0.06711056f*x + 0.00583715f*y; v = 52.9829189f*(v - floor(v)); return v - floor(v); }
+inline unsigned int xs(unsigned int &s) { s ^= s<<13; s ^= s>>17; s ^= s<<5; return s; }
+inline float rnd(unsigned int &s) { return (xs(s) >> 8) * (1.f/16777216.f); }
