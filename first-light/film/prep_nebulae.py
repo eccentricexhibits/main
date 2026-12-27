@@ -80,5 +80,22 @@ def rho():
     """Webb's first-anniversary image: the Rho Ophiuchi star-forming cloud."""
     a = load("rho_webb.tif", 7000); g, t, big = cached2("rho", lambda: lift_small(a, thr=0.07)); H, W = g.shape[:2]; cs = fill(g, star_mask((H, W), big, 7) > .03); L = cs.max(-1)
     y, x = np.mgrid[0:H, 0:W].astype(f32); x = x/W; y = y/H; shell = np.exp(-(((x-0.50)/0.27)**2+((y-0.66)/0.27)**2)**2); D = 0.35+0.30*shell+0.55*bandpass(L, [(10, 60), (50, 260)], [0.5, 0.8])+0.12*(blur(L, 160)-0.3); save("rho", g, flatten(np.clip(blur(D.astype(f32), 9), 0.02, 0.98), big, 5.5), None, None, None, t); show("rho", a, g, D)
+SLOPE = dict(cliffs=.0040, pil_h=.0040, pil_w=.0040, carina=.0040)
+def stars_of(name):
+    """The bright stars that stayed in the picture, in fractions of the finished canvas: x, y, core radius (of the width), and the canvas in pixels."""
+    import pickle; g, _, b = pickle.load(open(f"{fl.SCR}/tex/_small_{name}.pkl", "rb")); h, w = g.shape[:2]; del g; b = np.asarray(b, f32)
+    if name == "cliffs": p = int(h*.5); W, H = w, h+p; b = b+np.array([0, p, 0], f32)
+    elif name == "carina": p, q = int(.42*h), int(.20*w); W, H = w+2*q, h+2*p; b = b+np.array([q, p, 0], f32)
+    else:                                                                       # the same registration as in pillars()
+        K = 0.8; W, H, ox, oy = 7400, 8600, 990, 1350; F = np.load(fl.TEXD+"/reg_pillars.npy"); k = int(6780*K)/6780.; M = np.array([[1, 0, ox], [0, 1, oy], [0, 0, 1.]])
+        if name == "pil_w": M = M@np.diag([k, k, 1])@F@np.diag([1/0.8, 1/0.8, 1])
+        b = np.c_[np.c_[b[:, :2], np.ones(len(b))]@M[:2].T, b[:, 2]*math.hypot(M[0, 0], M[1, 0])]
+    return b/[W, H, W], W, H
+def depths(*names, new=""):
+    """Last step for every nebula: relief that stays whole when it is seen from the side (see neb.tame). Works on the saved maps; the first ones are kept in *_d0.npy, so it can be run again."""
+    for name in names or SLOPE:
+        q = "_fd" if os.path.exists(f"{fl.TEXD}/{name}_fd.bin") else "_bd"; o = f"{fl.TEXD}/{name}{q}0.npy"
+        if not os.path.exists(o): w, h = fl.tex(name+q).lw[0], fl.tex(name+q).lh[0]; np.save(o, (np.asarray(fl._TC[name+q][1][:w*h]) & 65535).astype(np.uint16).reshape(h, w))
+        D = np.load(o).astype(f32)/65535; h, w = D.shape; b, W, H = stars_of(name); b = b[b[:, 2]*W > 4.5]; T = tame(D, SLOPE[name], 25, (b*[w, h, w]).astype(f32), 5.5); j = lambda a: float(np.abs(np.diff(a, axis=1)).max()); print(f"  {name}{q} {w}x{h}, {len(b)} bright stars, steepest step {j(D):.4f} -> {j(T):.4f}, range {T.min():.2f} {T.max():.2f}", flush=True); fl.make_tex(new+name+q, np.dstack([T, T]).astype(f32), 2, force=True)
 if __name__ == "__main__":
     for k in sys.argv[1:]: print(k, flush=True); globals()[k]()

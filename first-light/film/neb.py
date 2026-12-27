@@ -109,13 +109,13 @@ def star_mask(shape, big, k, soft=0.35):
         if x1 <= x0 or y1 <= y0: continue
         yy, xx = np.mgrid[y0:y1, x0:x1].astype(f32); d = np.hypot(xx-x, yy-y)/R; q = np.clip((1-d)/soft, 0, 1); m[y0:y1, x0:x1] = np.maximum(m[y0:y1, x0:x1], q*q*(3-2*q))
     return m
-def flatten(D, big, k):
+def flatten(D, big, k, add=6., rim=.5):
     """Give every large star one single depth, so that it never bends as the view moves."""
     D = D.copy(); H, W = D.shape
     for x, y, r in big[::-1]:
-        R = k*r+6; e = int(R*1.5)+2; xi, yi = int(np.clip(x, 0, W-1)), int(np.clip(y, 0, H-1)); x0, y0, x1, y1 = max(xi-e, 0), max(yi-e, 0), min(xi+e+1, W), min(yi+e+1, H)
+        R = k*r+add; e = int(R*(1+rim))+2; xi, yi = int(np.clip(x, 0, W-1)), int(np.clip(y, 0, H-1)); x0, y0, x1, y1 = max(xi-e, 0), max(yi-e, 0), min(xi+e+1, W), min(yi+e+1, H)
         if x1 <= x0 or y1 <= y0 or not (0 <= x < W and 0 <= y < H): continue
-        yy, xx = np.mgrid[y0:y1, x0:x1].astype(f32); d = np.hypot(xx-x, yy-y)/R; w = np.clip((1.5-d)/.5, 0, 1); w = w*w*(3-2*w); c = float(np.median(D[max(yi-4, 0):yi+5, max(xi-4, 0):xi+5])); D[y0:y1, x0:x1] += (c-D[y0:y1, x0:x1])*w
+        yy, xx = np.mgrid[y0:y1, x0:x1].astype(f32); d = np.hypot(xx-x, yy-y)/R; w = np.clip((1+rim-d)/rim, 0, 1); w = w*w*(3-2*w); c = float(np.median(D[max(yi-4, 0):yi+5, max(xi-4, 0):xi+5])); D[y0:y1, x0:x1] += (c-D[y0:y1, x0:x1])*w
     return D
 def front_stars(dist, big, k=5.5, reach=50, solid=None):
     """Large stars close to the edge of a front layer belong wholly to it; dist = pixels outside that layer. Returns their list."""
@@ -136,6 +136,15 @@ def guided(I, p, r, eps):
     b = lambda a: cv2.boxFilter(a, -1, (2*r+1, 2*r+1), borderType=cv2.BORDER_REPLICATE); mi, mp = b(I), b(p); a = (b(I*p)-mi*mp)/(b(I*I)-mi*mi+eps); q = mp-a*mi; return b(a)*I+b(q)
 def bandpass(L, scales, weights): return sum(w*(blur(L, a)-blur(L, b)) for (a, b), w in zip(scales, weights))
 def norm01(a, lo=1, hi=99): p, q = np.percentile(a[::8, ::8], [lo, hi]); return np.clip((a-p)/(q-p+1e-9), 0, 1)
+def tame(D, slope, med=25, big=None, k=5.5):
+    """Relief that a moving camera can look at from the side: details too small to have a depth of their own are dropped, and no slope is steeper than `slope` (depth per pixel).
+    Without this, a small bright wisp stands up like a needle and turns into a long horn when seen obliquely."""
+    a = cv2.medianBlur(np.round(np.clip(D, 0, 1)*65535).astype(np.uint16), 5); a = cv2.medianBlur((a >> 8).astype(np.uint8), med).astype(f32)/255 if med > 5 else a.astype(f32)/65535; a = cv2.GaussianBlur(a, (0, 0), 1.5); lo, hi = a.copy(), a.copy(); H, W = a.shape
+    def shift(z, dx, dy): o = z; o = np.pad(o, ((max(dy, 0), max(-dy, 0)), (max(dx, 0), max(-dx, 0))), mode="edge"); return o[max(-dy, 0):max(-dy, 0)+H, max(-dx, 0):max(-dx, 0)+W]
+    for n in (128, 64, 32, 16, 8, 4, 2, 1, 1):                                  # lowest and highest surface with that slope; the answer lies half-way between them
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1), (2, 1), (2, -1), (-2, 1), (-2, -1), (1, 2), (1, -2), (-1, 2), (-1, -2)):
+            c = slope*n*math.hypot(dx, dy); lo = np.minimum(lo, shift(lo, dx*n, dy*n)+c); hi = np.maximum(hi, shift(hi, dx*n, dy*n)-c)
+    a = cv2.GaussianBlur((lo+hi)/2, (0, 0), 3.); return flatten(a, big, k, 1.5, 1.3) if big is not None and len(big) else a
 def cached2(name, fn):
     import pickle; p = f"{fl.SCR}/tex/_small_{name}.pkl"
     if not os.path.exists(p): g, t, b = fn(); pickle.dump((np.round(g*65535).astype(np.uint16), t, b), open(p, "wb"), 4); return g, t, b

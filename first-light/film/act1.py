@@ -57,6 +57,12 @@ def ground(fr, f, u):
     for i in range(2):   # flames
         c = P[i]; D = np.linalg.norm(c); x = norm(np.cross(c, Q[:, 2])); z = Q[:, 2]; k = g1*fl_[i]; q = np.concatenate([quad_(c+z*(.10+.05*j), x*(.34-.09*j), z*(.55-.10*j)*(1+.12*math.sin(17*u+j+i)), (.5, .5, 1, 1), np.array([1., .40+.12*j, .10+.09*j])*1.5*k) for j in range(3)]+[quad_(c, x*4.2, z*4.2, (0, 0, .5, .5), np.array([1., .42, .13])*.085*k)]); fr.sprites(cam, q, fl.tex("fx"))
     fr.bloom(.08); return dict(expo=1.12)
+def stardust(z, ph):
+    """How much of each star point of the portrait stays while the photograph is up: nearly nothing on the picture itself, more towards its rim."""
+    r = (np.abs(z["x"])**2.6+np.abs(z["y"])**2.6)**(1/2.6); e = np.clip((r-.62)/.30, 0, 1); return 1-ph*(1-.30*e*e*(3-2*e))
+def shade(fr, cam, d, R_, U_, g, z, ph):
+    """Darken the sky behind the photograph, so that no star shines through a face."""
+    if ph > .002: q = np.zeros(1, fl.SPR); q["c"] = d; q["ex"] = R_*g; q["ey"] = U_*g*float(z["asp"]); q["uv"] = (0, 0, 1, 1); q["alpha"] = .97*ph; fr.sprites(cam, q, fl.tex("ngr_m"))
 def quad_(c, ex, ey, uv, rgb): q = np.zeros(1, fl.SPR); q["c"] = c; q["ex"] = ex; q["ey"] = ey; q["uv"] = uv; q["rgb"] = rgb; return q
 # ---------------------------------------------------------------- the Moon hides the Sun, then lets it go
 def moonrise(fr, f, u):
@@ -93,7 +99,7 @@ def orbit(fr, f, u, U=50.0):
     a = pulse(u, 20.0, 23.4, 28.4, 30.6); y0 = {"wide": 9.6, "imax": 13.5, "dome": 27.}[f.name]; g = {"wide": .200, "imax": .265, "dome": .46}[f.name]; d = norm(toJ(look*math.cos(y0*D2R)+np.cross(r, look)*math.sin(y0*D2R)))
     if 19.0 < u < 31.4:
         if "pt" not in _T: z = np.load(fl.TEXD+"/ngr_pts.npz"); _T["pt"] = {k: z[k] for k in z}
-        z = _T["pt"]; R_ = toJ(r); U_ = np.cross(R_, d); rs = np.random.RandomState(9); m = len(z["x"]); th = rs.rand(m)*2*math.pi; q = rs.rand(m); form = fl.smoother(19.0, 23.0, u); gone = fl.smoother(28.6, 31.2, u); sp = (1-form)*(.10+1.5*q**2)+gone*(.05+1.3*q**2); X = z["x"]+sp*np.cos(th); Y = z["y"]*z["asp"]+sp*np.sin(th)*.8+gone*.4*q; P = d+g*(X[:, None]*R_+Y[:, None]*U_); P /= np.linalg.norm(P, axis=1, keepdims=True); k = f.W/3840 if f.name == "wide" else f.W/4096; st = pulse(u, 19.0, 21.8, 29.6, 31.4)*(1-.80*pulse(u, 22.2, 24.4, 27.8, 29.6)); col = np.array([1., .985, .95])*(1.2*k*k*st*(.35+z["v"]))[:, None]*3.0; fr.points(cam, P.astype(np.float32), col.astype(np.float32), star_sigma(f)*(.9+.3*q))
-        ph = pulse(u, 21.8, 24.6, 27.6, 29.8); q = np.zeros(1, fl.SPR); q["c"] = d; q["ex"] = R_*g; q["ey"] = U_*g*float(z["asp"]); q["uv"] = (0, 0, 1, 1); q["rgb"] = (.42*ph,)*3; fr.sprites(cam, q, fl.tex("ngr")); caption(cap(), fr, cam, d, toJ(up), "ngr", "ngrb", ph, y={"wide": -11.0, "imax": -14.6, "dome": -24.}[f.name], s=.86)
+        z = _T["pt"]; R_ = toJ(r); U_ = np.cross(R_, d); rs = np.random.RandomState(9); m = len(z["x"]); th = rs.rand(m)*2*math.pi; q = rs.rand(m); form = fl.smoother(19.0, 23.0, u); gone = fl.smoother(28.6, 31.2, u); sp = (1-form)*(.10+1.5*q**2)+gone*(.05+1.3*q**2); X = z["x"]+sp*np.cos(th); Y = z["y"]*z["asp"]+sp*np.sin(th)*.8+gone*.4*q; P = d+g*(X[:, None]*R_+Y[:, None]*U_); P /= np.linalg.norm(P, axis=1, keepdims=True); k = f.W/3840 if f.name == "wide" else f.W/4096; st = pulse(u, 19.0, 21.8, 29.6, 31.4)*stardust(z, pulse(u, 22.2, 24.4, 27.8, 29.6)); ph = pulse(u, 21.8, 24.6, 27.6, 29.8); shade(fr, cam, d, R_, U_, g, z, ph); col = np.array([1., .985, .95])*(1.2*k*k*st*(.35+z["v"]))[:, None]*3.0; fr.points(cam, P.astype(np.float32), col.astype(np.float32), star_sigma(f)*(.9+.3*q))
+        q = np.zeros(1, fl.SPR); q["c"] = d; q["ex"] = R_*g; q["ey"] = U_*g*float(z["asp"]); q["uv"] = (0, 0, 1, 1); q["rgb"] = (.64*ph,)*3; fr.sprites(cam, q, fl.tex("ngr")); caption(cap(), fr, cam, d, toJ(up), "ngr", "ngrb", ph, y={"wide": -11.0, "imax": -14.6, "dome": -24.}[f.name], s=.86)
     t = pulse(u, 34.0, 37.5, 45.5, 48.0); y1 = {"wide": 7.5, "imax": 11.0, "dome": 21.}[f.name]; T = cap().on(cam); lk = toJ(norm(look*math.cos(y1*D2R)+np.cross(r, look)*math.sin(y1*D2R))); z = {"wide": 4.7, "imax": 5.7, "dome": 8.4}[f.name]; T.show(fr, lk, toJ(up), "title", size=z, a=t*1.5, rgb=(1, .985, .95), spread=1.0+.05*fl.smooth(34, 48, u)); T.show(fr, lk, toJ(up), "sub", y=-1.25*z, size=z*.50, a=fl.smooth(36.5, 39, u)*t*.95, rgb=(1, .97, .92))
     fr.bloom(.075); return dict(expo=1.05)
