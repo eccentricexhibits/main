@@ -80,6 +80,47 @@ def rho():
     """Webb's first-anniversary image: the Rho Ophiuchi star-forming cloud."""
     a = load("rho_webb.tif", 7000); g, t, big = cached2("rho", lambda: lift_small(a, thr=0.07)); H, W = g.shape[:2]; cs = fill(g, star_mask((H, W), big, 7) > .03); L = cs.max(-1)
     y, x = np.mgrid[0:H, 0:W].astype(f32); x = x/W; y = y/H; shell = np.exp(-(((x-0.50)/0.27)**2+((y-0.66)/0.27)**2)**2); D = 0.35+0.30*shell+0.55*bandpass(L, [(10, 60), (50, 260)], [0.5, 0.8])+0.12*(blur(L, 160)-0.3); save("rho", g, flatten(np.clip(blur(D.astype(f32), 9), 0.02, 0.98), big, 5.5), None, None, None, t); show("rho", a, g, D)
+def beyond_webb(new=""):
+    """Past the two upper edges of Webb's picture of the Pillars its star field goes on: copies of its own stars, as many to the square degree as inside, over a soft continuation of the blue. Run after pillars(); the first version is kept as pil_w_b0 and pil_w_s0."""
+    import shutil
+    T = fl.TEXD+"/pil_w"
+    for a, o in (("_b.bin", "_b0.bin"), ("_b.bin.json", "_b0.bin.json"), ("_s.npz", "_s0.npz")):
+        if not os.path.exists(T+o): shutil.copyfile(T+a, T+o)
+    b, W, H = stars_of("pil_w"); F = np.load(fl.TEXD+"/reg_pillars.npy"); k = int(6780*.8)/6780.; M = np.array([[1, 0, 990], [0, 1, 1350], [0, 0, 1.]])@np.diag([k, k, 1])@F@np.diag([1/.8, 1/.8, 1]); gw, gh = 6738, 11671
+    c = [(M@[u*gw, v*gh, 1])[:2] for u, v in ((0, 0), (1, 0), (1, 1))]; E = []
+    for p, q in ((c[0], c[1]), (c[1], c[2])): n = np.array([q[1]-p[1], p[0]-q[0]])/math.hypot(*(q-p)); E.append((*n, -n@p+10))                  # positive = outside; the outermost pixels of the picture are not used
+    dist = lambda x, y: np.maximum(E[0][0]*x+E[0][1]*y+E[0][2], E[1][0]*x+E[1][1]*y+E[1][2])
+    t = fl.tex("pil_w_b0"); A = fl._TC["pil_w_b0"][1]; level = lambda t, A, i: A[t.off[i]:t.off[i]+t.lw[i]*t.lh[i]].view(np.uint8).reshape(t.lh[i], t.lw[i], 4); im = level(t, A, 0); f = fl.tex("pil_w_f"); al = level(f, fl._TC["pil_w_f"][1], 3)[..., 3]; h8, w8 = al.shape; lin, srgb = fl._luts()
+    med = cv2.medianBlur(np.ascontiguousarray(level(t, A, 3)[..., :3]), 21).astype(f32)/255; y, x = np.mgrid[0:h8, 0:w8].astype(f32)*8+4; d8 = dist(x, y); on = fill(med, d8 > -8); e = ease(d8/900)[..., None]
+    low = ((blur(on, 9.)*(1-e)+blur(on, 70.)*e)*(1+.16*ease(d8/500)[..., None]*clouds(h8, w8, 21, 7, 5)[..., None])).astype(f32); area = float((d8 > 0).sum())*64/1e6; rim = float(((d8 < 0) & (d8 > -1100) & (al < 25)).sum())*64/1e6
+    p = b*[W, H, W]; r = p[:, 2]; R = np.clip(5*r+1.1*r*r, 12, 420).astype(int); I = cv2.integral((al > 25).astype(np.uint8)); cl = lambda v, n: np.clip(v, 0, n).astype(int); x0, x1, y0, y1 = cl((p[:, 0]-R)/8, w8), cl((p[:, 0]+R)/8+1, w8), cl((p[:, 1]-R)/8, h8), cl((p[:, 1]+R)/8+1, h8)
+    away = dist(p[:, 0], p[:, 1]); free = (I[y1, x1]-I[y0, x1]-I[y1, x0]+I[y0, x0] == 0) & (p[:, 0] > R+6) & (p[:, 0] < W-R-7) & (p[:, 1] > R+6) & (p[:, 1] < H-R-7); per = ((away < 0) & (away > -1100) & free).sum()/rim;                                                                 # as many as in the 1,100 pixels next to the edges
+    ok = np.flatnonzero(free & (away < -R)); cut = np.flatnonzero(free & (away < 0) & (away >= -R)); memo = {}
+    def star(i):
+        """A star on black. Webb's stars look the same turned by half a turn; what does not (its neighbours, a wisp of gas) is left away. Stars cut by the edge are completed the same way."""
+        if i in memo: return memo[i]
+        q = int(R[i])+4; cx, cy = int(round(p[i, 0])), int(round(p[i, 1])); g = np.ascontiguousarray(im[cy-q:cy+q+1, cx-q:cx+q+1, :3]); S = lin[g].astype(f32)-lin[cv2.medianBlur(g, min(2*int(3*r[i]+6)+1, 151))]; e = away[i] >= -R[i]
+        if e: yy, xx = np.mgrid[cy-q:cy+q+1, cx-q:cx+q+1]; S[dist(xx, yy) > 0] = 0
+        z = min(int(2.5*r[i]+4), q-3); C_ = S[q-z:q+z+1, q-z:q+z+1].max(-1); best = max(((float(np.minimum(C_, S[q-z-dy:q+z+1-dy, q-z-dx:q+z+1-dx].max(-1)[::-1, ::-1]).sum()), dx, dy) for dx in range(-3, 4) for dy in range(-3, 4)))[1:]; turn = np.roll(S[::-1, ::-1], (-best[1], -best[0]), (0, 1)); S = turn if e else np.minimum(S, turn); S = S[4:-4, 4:-4]
+        q -= 4; o = np.arange(-q, q+1, dtype=f32)/q; S = np.clip(S/65535-.002, 0, 1)*(np.clip(1.15*(1-o[:, None]**2-o[None]**2), 0, 1)**1.5)[..., None]; L = cv2.connectedComponents((S.max(-1) > .0035).astype(np.uint8), connectivity=8)[1]; S = S*cv2.GaussianBlur(cv2.dilate((L == L[q, q]).astype(f32), np.ones((3, 3))), (0, 0), 1.)[..., None] if L[q, q] else S; m = S[q-1:q+2, q-1:q+2].reshape(-1, 3).max(0); g = np.minimum(S.max(-1), .25); gy, gx = np.nonzero(g > .004); v = np.linalg.eigvalsh(np.cov(np.stack([gy, gx]), aweights=g[gy, gx])) if len(gy) > 3 else (0, 1); S = S if m.max() > .1 and m.min() > .3*m.max() and v[1] < 2.6*v[0] else None      # a real star: white enough and round, not a piece of another star's ray
+        if r[i] < 7 or S is None: memo[i] = S
+        return S
+    rs = np.random.RandomState(31); n = int(per*area); pick = rs.choice(ok, n); first = np.zeros(n, bool); first[np.unique(pick, return_index=True)[1]] = True; pick = pick[(r[pick] < 7) | first]; n = len(pick); Q = np.zeros((0, 2))                # the brightest are used once only
+    while len(Q) < n: q = rs.rand(4*n, 2)*[W, H]; Q = np.concatenate([Q, q[dist(q[:, 0], q[:, 1]) > 0]])
+    Q = Q[:n]; glow = [(4307, 2064, 6.2), (4486, 2306, 5.6)]; own = [ok[np.argsort(np.abs(r[ok]-q))[k_]] for k_, (_, _, q) in enumerate(glow)]; Q = np.concatenate([Q, [g[:2] for g in glow]]); pick = np.concatenate([pick, own]); n += len(glow)     # two bright stars just outside the picture, of which it shows only the glow
+    Q = np.round(Q).astype(int); pick = np.concatenate([pick, cut]); Q = np.concatenate([Q, np.round(p[cut, :2]).astype(int)]); print(f"  {len(ok)} stars to copy from, {n} placed on {area:.1f} megapixels, {len(cut)} completed at the edge", flush=True)
+    out = np.array(im); step = 860
+    for a in range(0, H, step):
+        z = min(a+step, H); add = np.zeros((z-a, W, 3), f32); yy, xx = np.mgrid[a:z, 0:W].astype(f32); d = dist(xx, yy); del yy, xx
+        for j in np.flatnonzero((Q[:, 1]+R[pick] >= a) & (Q[:, 1]-R[pick] < z)):
+            q = int(R[pick[j]]); X, Y = Q[j]; u0, u1, v0, v1 = max(X-q, 0), min(X+q+1, W), max(Y-q, a), min(Y+q+1, z)
+            if u1 <= u0 or v1 <= v0 or (S := star(pick[j])) is None: continue
+            S = S[v0-Y+q:v1-Y+q, u0-X+q:u1-X+q]; add[v0-a:v1-a, u0:u1] += S*(d[v0-a:v1-a, u0:u1, None] > 0) if j >= n else S
+        yy, xx = np.mgrid[a:z, 0:W].astype(f32); w = ease(d/9)[..., None]; L = cv2.remap(low, (xx+.5)/8-.5, (yy+.5)/8-.5, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE); del yy, xx; B = out[a:z, :, :3].astype(f32)/255; B = B+(np.clip(L+rs.randn(z-a, W, 1).astype(f32)*.007, 0, 1)-B)*w; touched = (w[..., 0] > 0) | (add.max(-1) > 0)
+        B = np.where(add > 0, srgb[np.round(np.clip(lin[np.round(B*255).astype(np.uint8)]/65535.+add, 0, 1)*65535).astype(np.uint16)], np.round(B*255+rs.rand(z-a, W, 1)-.5).clip(0, 255).astype(np.uint8)); out[a:z, :, :3][touched] = B[touched]
+    out[..., 3] = 255; fl.make_tex("pil_w_b"+new, out, 0, force=True); Z = np.load(T+"_s0.npz"); uv = Z["uv"]; si = np.flatnonzero(dist(uv[:, 0]*W, uv[:, 1]*H) < 0); so = int((dist(uv[:, 0]*W, uv[:, 1]*H) > 0).sum()); e = dist(uv[:, 0]*W, uv[:, 1]*H); dens = ((e < 0) & (e > -1100) & (al[np.clip((uv[:, 1]*h8).astype(int), 0, h8-1), np.clip((uv[:, 0]*w8).astype(int), 0, w8-1)] < 25)).sum()/rim; more = max(int(dens*area)-so, 0); Q = np.zeros((0, 2))
+    while len(Q) < more: q = rs.rand(4*more+9, 2); Q = np.concatenate([Q, q[dist(q[:, 0]*W, q[:, 1]*H) > 0]])
+    k = rs.choice(si, more); np.savez(T+"_s"+new+".npz", **{a: np.concatenate([Z[a], Q[:more].astype(uv.dtype) if a == "uv" else Z[a][k]]) for a in Z.files}); print(f"  small stars: {so} outside, {more} added", flush=True)
 SLOPE = dict(cliffs=.0040, pil_h=.0040, pil_w=.0040, carina=.0040)
 def stars_of(name):
     """The bright stars that stayed in the picture, in fractions of the finished canvas: x, y, core radius (of the width), and the canvas in pixels."""

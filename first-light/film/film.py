@@ -57,11 +57,12 @@ def level(t):
     return 0.0
 _F = {}
 # moments when things move so fast that they would jump across a big screen: (from, to, samples, how much of a frame the shutter stays open; a film camera has one half)
-FAST = [(110.4, 118.4, 3, .32), (278.7, 287.8, 8, .5), (509.4, 516.8, 6, .5), (545.9, 548.9, 6, .5)]
+FAST = {"wide": [(110.4, 118.4, 3, .32), (278.7, 287.8, 8, .5), (509.4, 516.8, 6, .5), (545.9, 548.9, 6, .5)]}
+FAST["imax"] = FAST["wide"]; FAST["dome"] = [(278.7, 287.8, 7, .5), (509.4, 516.8, 4, .5), (545.9, 548.9, 5, .5)]          # the dome sees the launch from further away
 _C = {}
 def compose(f, t):
     """The picture at time t (linear light, exposure applied), with motion blur where it is needed."""
-    for a, b, n, o in FAST:
+    for a, b, n, o in FAST[f.name]:
         if a < t < b:
             h = o*fl.smooth(a, a+.6, t)*(1-fl.smooth(b-.6, b, t))/f.fps; C = _C.setdefault(f.name+str(f.W), fl.Frame(f)); C.clear()
             for i in range(n): fl.SUB[:] = i, n; A = moment(f, t+((i+.5)/n-.5)*h); C.add(A, 1, 1/n)
@@ -89,7 +90,8 @@ ENC = {"wide": ["-crf", "15.5"], "imax": ["-crf", "15.5"], "dome": ["-crf", "16.
 VBV = {"wide": 150000, "imax": 180000, "dome": 220000}                             # kbit/s: the ceiling, so that players keep up with the busiest seconds
 def encoder(f, path):
     x = os.environ.get("FL_X265", "")+"aq-mode=3:aq-strength=0.9:sao=0:deblock=-2,-2:psy-rd=1.6:keyint=%d:min-keyint=1:open-gop=0:log-level=error:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited:vbv-maxrate=%d:vbv-bufsize=%d" % (f.fps*2, VBV[f.name], VBV[f.name])
-    return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p10le", "-s", f"{f.W}x{f.H}", "-r", str(f.fps), "-i", "-", "-c:v", "libx265", "-preset", os.environ.get("FL_PRESET", "superfast"), *ENC[f.name], "-x265-params", x, "-pix_fmt", "yuv420p10le", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "-f", "matroska", path], stdin=subprocess.PIPE)
+    pin = ["taskset", "-c", os.environ["FL_ENCCORE"]] if os.environ.get("FL_ENCCORE") else []      # the encoders can share a processor core of their own
+    return subprocess.Popen([*pin, "ffmpeg", "-v", "error", "-y", "-thread_queue_size", "2", "-threads", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p10le", "-s", f"{f.W}x{f.H}", "-r", str(f.fps), "-i", "-", "-c:v", "libx265", "-preset", os.environ.get("FL_PRESET", "superfast"), *ENC[f.name], "-x265-params", x, "-pix_fmt", "yuv420p10le", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "-f", "matroska", path], stdin=subprocess.PIPE)
 def segment(f, k, path):
     n0, n1 = int(round(k*SEG*f.fps)), int(round(min((k+1)*SEG, DUR)*f.fps)); tmp = path+".part"; p = encoder(f, tmp); Q = queue.Queue(3); bad = [0]
     def pump():

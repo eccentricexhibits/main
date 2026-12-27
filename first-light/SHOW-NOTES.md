@@ -41,7 +41,7 @@ The film is computer animation built on real data and real pictures. Where somet
 | 5:41 | Launch of Webb | Ariane 5 model | |
 | 5:52 | Webb leaves its rocket; unfolding | NASA Webb model, in the true order of steps; the Earth and its clouds as satellites saw them that same day, 25 December 2021 | Two weeks pass in thirty seconds, in softer light than sunlight in space |
 | 7:00 | Webb's First Deep Field | Webb picture, cut into separate objects | Beyond its edges it continues into another real Webb field. Camera grain was filtered out, and so were light spikes from stars outside the picture |
-| 7:20 | Pillars of Creation (infrared) | Webb picture, lined up with Hubble's | Depth is an artistic estimate |
+| 7:20 | Pillars of Creation (infrared) | Webb picture, lined up with Hubble's | Depth is an artistic estimate. Past the picture's upper edges the star field is continued with copies of its own stars |
 | 7:44 | Cosmic Cliffs | Webb picture | Depth is an artistic estimate. On the dome the sky continues above the picture. The bright star there is drawn at the point where the light spikes that enter the picture's top edge meet |
 | 8:09 | WASP-39 b | The graph is Webb's real measurement | The planet and star are an artist's view |
 | 8:29 | MoM-z14 | Webb pictures of the COSMOS field | Nearer galaxies were added from the Hubble deep field. Beyond the picture's edges the same field is shown again |
