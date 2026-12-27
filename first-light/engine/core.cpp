@@ -13,6 +13,7 @@ struct Sprite { float c[3]; float ex[3]; float ey[3]; float u0,v0,u1,v1; float r
 extern "C" {
 void sky_rows(const Cam*, float*, float*, float*, const Tex*, const float*, float, float, int, int);
 void earth_rows(const Cam*, float*, float*, float*, const Earth*, const Tex*, const Tex*, const Tex*, const Tex*, int, int);
+void cloud_rows(const Cam*, const struct Cloud*, const uint32_t*, float*, float*, float*, int, int);
 void hole_rows(const Cam*, const struct Hole*, const Tex*, float*, float*, float*, int, int);
 void body_rows(const Cam*, float*, float*, float*, const Body*, const Tex*, const Tex*, const Tex*, int, int);
 void shell_rows(const Cam*, float*, float*, float*, const Shell*, const Tex*, const Tex*, int, int);
@@ -37,6 +38,7 @@ void fl_clear(float* p, long n) { long bs = 1<<18;
   for (long i = 0; i < n; i += bs) memset(p+i, 0, sizeof(float)*std::min(bs, n-i)); }
 void fl_sky(const Cam* c, float* R, float* G, float* B, const Tex* T, const float* gain, float sat, float flo) { ROWS(c->H, 16) sky_rows(c,R,G,B,T,gain,sat,flo,y0,std::min(y0+16,c->H)); }
 void fl_earth(const Cam* c, float* R, float* G, float* B, const Earth* E, const Tex* a, const Tex* b, const Tex* d, const Tex* e) { ROWS(c->H, 8) earth_rows(c,R,G,B,E,a,b,d,e,y0,std::min(y0+8,c->H)); }
+void fl_cloud(const Cam* c, float* R, float* G, float* B, const struct Cloud* H, const uint32_t* V) { ROWS(c->H, 8) cloud_rows(c,H,V,R,G,B,y0,std::min(y0+8,c->H)); }
 void fl_hole(const Cam* c, float* R, float* G, float* B, const struct Hole* H, const Tex* sky) { ROWS(c->H, 8) hole_rows(c,H,sky,R,G,B,y0,std::min(y0+8,c->H)); }
 void fl_body(const Cam* c, float* R, float* G, float* B, const Body* E, const Tex* a, const Tex* b, const Tex* d) { ROWS(c->H, 8) body_rows(c,R,G,B,E,a,b,d,y0,std::min(y0+8,c->H)); }
 

@@ -32,7 +32,7 @@ LINES = [
  ("p1", 443.6, "Hubble saw the dust. Webb sees through it, to the newborn stars inside."),
  ("q1", 467.0, "These mountains are made of gas. The highest peaks stand seven light-years tall. Young stars, just out of sight, are carving them with light."),
  ("r1", 490.6, "Webb has tasted the air of other worlds. Here, seven hundred light-years away, it found the first clear evidence of carbon dioxide on a planet beyond our solar system."),
- ("s1", 509.4, "And this small red smudge is the most distant galaxy known, so far. Its light left just two hundred and eighty million years after the Big Bang."),
+ ("s1", 509.4, "And this small, faint smudge is the most distant galaxy known, so far. Its light left just two hundred and eighty million years after the Big Bang."),
  ("t1", 526.8, "Hubble is still at work. So is Webb. And in 2026, a new telescope joined them. Its name is Nancy Grace Roman."),
  ("t2", 541.4, "Much of the gold in the universe was forged, astronomers think, when dead stars collided."),
  ("t3", 548.6, "We gathered the ashes of dead stars, shaped them into a mirror, and used it to look for the very first."),

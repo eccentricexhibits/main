@@ -92,7 +92,7 @@ def hubble_mesh():
     # aperture door, hinge at +y edge of the light shield; closed pose lies on z = L
     add("mli", lathe([(0, .035), (R2-.01, .035), (R2+.01, .02), (R2+.01, -.0), (R2-.01, -.015)], 160), "door"); add("black", lathe([(R2-.02, -.016), (0, -.016)], 120), "door"); add("frame", box((0, R2+.05, 0), (.5, .16, .10)), "door"); [add("mli_tape", box((0, y, .037), (2*math.sqrt(max(R2**2-y*y, .01))-.1, .05, .006)), "door") for y in (-1., -.5, 0, .5, 1.)]
     return M
-WEBB_MATS = {"gold": fl.mat((1.0, .70, .24), 1.0, .012), "goldback": fl.mat((.16, .12, .07), .5, .4), "black": fl.mat((.022, .021, .024), .0, .55, .02, 3.0, kind=1), "kapton": fl.mat((.42, .27, .33), .75, .30, .020, 3.2, kind=1), "strut": fl.mat((.035, .036, .040), .1, .34), "silver": fl.mat((.86, .86, .88), .88, .15, .0018, .9, kind=1), "pink": fl.mat((.74, .47, .58), .90, .20, .0025, .9, kind=1), "blue": fl.mat((.36, .44, .54), .8, .35), "white": fl.mat((.66, .66, .64), 0, .5), "grey": fl.mat((.26, .26, .27), .5, .42), "cell": fl.mat((.012, .020, .075), .35, .16, kind=3, col2=(.40, .37, .30), p0=.09), "sm": fl.mat((1.0, .70, .24), 1.0, .012)}
+WEBB_MATS = {"gold": fl.mat((1.0, .70, .24), 1.0, .012), "goldback": fl.mat((.16, .12, .07), .5, .4), "black": fl.mat((.022, .021, .024), .0, .55, .02, 3.0, kind=1), "kapton": fl.mat((.62, .44, .50), .78, .27, .020, 3.2, kind=1), "strut": fl.mat((.035, .036, .040), .1, .34), "silver": fl.mat((.88, .87, .89), .86, .19, .0022, .9, kind=1), "pink": fl.mat((.84, .60, .69), .86, .23, .0028, .9, kind=1), "blue": fl.mat((.36, .44, .54), .8, .35), "white": fl.mat((.66, .66, .64), 0, .5), "grey": fl.mat((.26, .26, .27), .5, .42), "cell": fl.mat((.012, .020, .075), .35, .16, kind=3, col2=(.40, .37, .30), p0=.09), "sm": fl.mat((1.0, .70, .24), 1.0, .012)}
 def seg_map(a0, b0, a1, b1):
     """Affine map carrying the planar segment a0-b0 onto a1-b1 (rotation about z plus axial stretch)."""
     a0, b0, a1, b1 = [np.array([*q, 0.]) for q in (a0, b0, a1, b1)]; d0 = b0-a0; d1 = b1-a1; k = np.linalg.norm(d1)/np.linalg.norm(d0); u0 = d0/np.linalg.norm(d0); th = math.atan2(d1[1], d1[0])-math.atan2(d0[1], d0[0]); A = rotm((0, 0, 1), th)@(np.eye(3)+(k-1)*np.outer(u0, u0)); return A, a1-A@a0
@@ -245,6 +245,17 @@ def stack():
         if n in ("blinn6SG", "initialShadingGr", "boosters_initial", "blinn4SG"): return fl.mat((.10, .10, .11), .5, .45)
         return fl.mat((.78, .78, .77), 0, .6, .02, 3.0, kind=5, col2=(.022, .022, .026), p0=-1.0)
     _C2["stack"] = from_pkl("shuttle_a", m, scale=56.1/41.9); return _C2["stack"]
+def ariane():
+    """Ariane 5 ECA (metres; +z up, base of the boosters at 0): built from published dimensions, 53 m tall, core and long fairing 5.4 m wide."""
+    if "ariane" in _C2: return _C2["ariane"]
+    mt = {"core": fl.mat((.74, .70, .62), 0, .62, .015, .8), "white": fl.mat((.84, .84, .82), 0, .50, .010, .6), "band": fl.mat((.09, .09, .10), .2, .5), "noz": fl.mat((.20, .19, .19), .8, .42), "skirt": fl.mat((.30, .29, .28), .3, .6)}; M = Mesh(); add = lambda m, p, x=0., y=0., n=96: M.add("a5", m, xf(lathe(p, n), np.eye(3), (x, y, 0)))
+    add("noz", [(.55, 3.4), (.62, 2.9), (.98, 1.4), (1.04, .6)]); add("skirt", [(1.2, 3.3), (2.2, 3.5), (2.68, 4.4), (2.70, 6.0)]); add("core", [(2.70, 6.0), (2.70, 30.6)]); add("band", [(2.71, 30.6), (2.71, 31.4)]); add("white", [(2.70, 31.4), (2.70, 34.9)]); add("band", [(2.71, 34.9), (2.71, 35.5)])
+    a = np.linspace(0, 1, 24); og = [(2.70*math.sqrt(max(1-(t**1.75), 0)), 47.0+6.0*t) for t in a]; add("white", [(2.70, 35.5), (2.72, 36.2), (2.72, 46.6)]+og); [add("core", [(2.705, z-.05), (2.735, z-.04), (2.735, z+.04), (2.705, z+.05)]) for z in (12.2, 18.4, 24.6)]
+    for s_ in (-1, 1):
+        x = s_*4.36; add("noz", [(.80, 2.7), (1.05, 1.6), (1.50, .0)], x); add("band", [(1.52, 2.0), (1.55, 2.6), (1.55, 4.6)], x); add("white", [(1.525, 4.6), (1.525, 27.2)], x); add("band", [(1.53, 27.2), (1.53, 27.8)], x); add("white", [(1.525, 27.8), (1.48, 28.4), (1.20, 30.0), (.70, 31.3), (.22, 31.9), (0, 32.0)], x)
+        for z in (5.2, 28.9): M.add("a5", "band", xf(box((0, 0, 0), (.9, .35, .35)), np.eye(3), (s_*2.95, 0, z)))
+        for z in (9.7, 14.9, 20.1): add("core", [(1.527, z-.04), (1.55, z-.03), (1.55, z+.03), (1.527, z+.04)], x)
+    k = list(mt); _C2["ariane"] = fl.Model(M.objs(k), [mt[q] for q in k]); return _C2["ariane"]
 def suit():
     """Spacesuit (metres; +y head, +z back)."""
     if "suit" in _C2: return _C2["suit"]

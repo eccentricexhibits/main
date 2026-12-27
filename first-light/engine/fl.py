@@ -8,6 +8,7 @@ class Cam(C.Structure): _fields_ = [("W", C.c_int), ("H", C.c_int), ("proj", C.c
 class Tex(C.Structure): _fields_ = [("data", C.c_void_p), ("w", C.c_int), ("h", C.c_int), ("nlev", C.c_int), ("fmt", C.c_int), ("wrapx", C.c_int), ("pad", C.c_int), ("off", C.c_int*16), ("lw", C.c_int*16), ("lh", C.c_int*16)]
 class Earth(C.Structure): _fields_ = [("C", C.c_float*3), ("pad0", C.c_float), ("M", C.c_float*9), ("sun", C.c_float*3), ("sunI", C.c_float), ("expo", C.c_float), ("night", C.c_float), ("airglow", C.c_float), ("amb", C.c_float), ("lon0", C.c_float), ("lon1", C.c_float), ("lat0", C.c_float), ("lat1", C.c_float), ("glint", C.c_float), ("cloudk", C.c_float), ("mie", C.c_float), ("hazek", C.c_float), ("moon", C.c_float*3), ("moonI", C.c_float), ("steps", C.c_int), ("has_night", C.c_int), ("has_cloud", C.c_int), ("has_region", C.c_int), ("cloud_rot", C.c_float), ("bump", C.c_float), ("pad1", C.c_float*2), ("r2", C.c_float*4)]
 class Body(C.Structure): _fields_ = [("C", C.c_float*3), ("radius", C.c_float), ("flat", C.c_float), ("minn", C.c_float), ("limb", C.c_float), ("expo", C.c_float), ("M", C.c_float*9), ("sun", C.c_float*3), ("sunI", C.c_float), ("amb", C.c_float*3), ("bump", C.c_float), ("ring0", C.c_float), ("ring1", C.c_float), ("ringI", C.c_float), ("ringT", C.c_float), ("has_norm", C.c_int), ("has_ring", C.c_int), ("flow", C.c_int), ("pad", C.c_int), ("rotu", C.c_float), ("time", C.c_float), ("haze", C.c_float), ("hazew", C.c_float), ("hazec", C.c_float*3), ("term", C.c_float)]
+class Cloud(C.Structure): _fields_ = [("P", C.c_float*3), ("t", C.c_float), ("sun", C.c_float*3), ("sunI", C.c_float), ("z0", C.c_float), ("z1", C.c_float), ("cover", C.c_float), ("dens", C.c_float), ("glow", C.c_float*3), ("glowR", C.c_float), ("glowc", C.c_float*3), ("haze", C.c_float), ("skyz", C.c_float*3), ("scale", C.c_float), ("skyh", C.c_float*3), ("dscale", C.c_float), ("amb", C.c_float*3), ("erode", C.c_float), ("sea", C.c_float*3), ("steps", C.c_int), ("n", C.c_int), ("maxd", C.c_float), ("wscale", C.c_float), ("bright", C.c_float)]
 class Hole(C.Structure): _fields_ = [("C", C.c_float*3), ("time", C.c_float), ("n", C.c_float*3), ("r0", C.c_float), ("ax", C.c_float*3), ("r1", C.c_float), ("ay", C.c_float*3), ("dens", C.c_float), ("gain", C.c_float*3), ("bright", C.c_float), ("sky", C.c_float), ("floor", C.c_float), ("sat", C.c_float), ("dopp", C.c_float), ("steps", C.c_int), ("pad", C.c_int*3)]
 class Shell(C.Structure): _fields_ = [("C", C.c_float*3), ("R0", C.c_float), ("ax", C.c_float*3), ("ku", C.c_float), ("ay", C.c_float*3), ("kv", C.c_float), ("az", C.c_float*3), ("relief", C.c_float), ("gain", C.c_float*3), ("alpha", C.c_float), ("u0", C.c_float), ("v0", C.c_float), ("edge", C.c_float), ("dmid", C.c_float), ("soft", C.c_float), ("sat", C.c_float), ("floor", C.c_float), ("fog", C.c_float), ("fogc", C.c_float*3), ("gam", C.c_float), ("steps", C.c_int), ("over", C.c_int), ("pad", C.c_int*2)]
 class Grade(C.Structure): _fields_ = [("expo", C.c_float), ("knee", C.c_float), ("maxw", C.c_float), ("sat", C.c_float), ("gamma", C.c_float), ("lift", C.c_float), ("vign", C.c_float), ("grain", C.c_float), ("fade", C.c_float), ("tint", C.c_float*3), ("frame", C.c_float), ("bits", C.c_float), ("proj", C.c_int), ("cx", C.c_float), ("cy", C.c_float), ("rad", C.c_float)]
@@ -26,8 +27,8 @@ def rotm(axis, ang):
     a = norm(axis); c, s = math.cos(ang), math.sin(ang); x, y, z = a
     return np.array([[c+x*x*(1-c), x*y*(1-c)-z*s, x*z*(1-c)+y*s], [y*x*(1-c)+z*s, c+y*y*(1-c), y*z*(1-c)-x*s], [z*x*(1-c)-y*s, z*y*(1-c)+x*s, c+z*z*(1-c)]])
 def radec(ra_deg, dec_deg): r, d = math.radians(ra_deg), math.radians(dec_deg); return np.array([math.cos(d)*math.cos(r), math.cos(d)*math.sin(r), math.sin(d)])
-def smooth(a, b, x): t = min(max((x-a)/(b-a), 0.0), 1.0); return t*t*(3-2*t)
-def smoother(a, b, x): t = min(max((x-a)/(b-a), 0.0), 1.0); return t*t*t*(t*(t*6-15)+10)
+def smooth(a, b, x): t = min(max((x-a)/(b-a), 0.0), 1.0) if np.isscalar(x) else np.clip((np.asarray(x)-a)/(b-a), 0.0, 1.0); return t*t*(3-2*t)
+def smoother(a, b, x): t = min(max((x-a)/(b-a), 0.0), 1.0) if np.isscalar(x) else np.clip((np.asarray(x)-a)/(b-a), 0.0, 1.0); return t*t*t*(t*(t*6-15)+10)
 def lerp(a, b, t): return a+(b-a)*t
 def pulse(t, a, b, c, d): return smooth(a, b, t)*(1-smooth(c, d, t))
 def spline(keys, t):
@@ -121,6 +122,7 @@ class Frame:
         return s
     def earth(s, c, E, day, region=None, cloud=None, night=None): L.fl_earth(C.byref(c), *s.ch, C.byref(E), C.byref(day), C.byref(region or day), C.byref(cloud or day), C.byref(night or day)); return s
     def body(s, c, B, T, NT=None, RT=None): L.fl_body(C.byref(c), *s.ch, C.byref(B), C.byref(T), C.byref(NT or T), C.byref(RT or T)); return s
+    def cloud(s, c, K, V): L.fl_cloud(C.byref(c), *s.ch, C.byref(K), V.ctypes.data_as(C.c_void_p)); return s
     def hole(s, c, H, sky): L.fl_hole(C.byref(c), *s.ch, C.byref(H), C.byref(sky)); return s
     def shell(s, c, S, T, D): L.fl_shell(C.byref(c), *s.ch, C.byref(S), C.byref(T), C.byref(D)); return s
     def bloom(s, amount=0.06, levels=7, wt=None, thresh=0.0):
