@@ -49,11 +49,11 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
         t1 = select(disc > 0, near, b);
         float3 P = d*t1 - (float3)C; float3 N = norm3(P);
         float3 q = mk3(E->M[0]*N.x+E->M[1]*N.y+E->M[2]*N.z, E->M[3]*N.x+E->M[4]*N.y+E->M[5]*N.z, E->M[6]*N.x+E->M[7]*N.y+E->M[8]*N.z);
-        float lon = atan2(q.y, q.x), lat = asin(clamp(q.z,-1.f,1.f));
+        float lon = satan2(q.y, q.x), lat = asin(clamp(q.z,-1.f,1.f));
         float mu = max(-dot3(N,d), 0.02f); float foot = pix*t1/RG;             // radians on the ground
         float aniso = foot/sqrt(mu);                                       // compromise between blur and shimmer
         float rin = 0; RGBA s = {0,0,0,0};
-        if (E->has_region) {
+        if (E->has_region == 1) {
           float ru = (lon - E->lon0)/(E->lon1 - E->lon0), rv = (E->lat1 - lat)/(E->lat1 - E->lat0);
           rin = sstep(0.f, 0.03f, ru)*sstep(0.f, 0.03f, 1-ru)*sstep(0.f, 0.03f, rv)*sstep(0.f, 0.03f, 1-rv);
           cif (rin > 0) s = tex_tri(region, ru, rv, aniso*region->w/(E->lon1 - E->lon0));
@@ -78,7 +78,9 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
         float gl = E->glint*E->sunI*water*D*F*0.25f/max(mu,0.12f)*sstep(0.f,0.08f,cs); cr += gl*str; cg += gl*stg; cb += gl*stb;
         // moonlight
         float ml = E->moonI*max(dot3(N,(float3)MS),0.f)/PI; cr += s.r*ml*0.80f; cg += s.g*ml*0.92f; cb += s.b*ml*1.15f;
-        if (E->has_night) { RGBA nl = tex_tri(nite, uu, vv, aniso*nite->w/TWOPI); float nk = E->night*sstep(0.02f,-0.16f, cs)*(1 - 0.0f*cl); cr += nl.r*nk; cg += nl.g*nk; cb += nl.b*nk; }
+        if (E->has_night) { RGBA nl = tex_tri(nite, uu, vv, aniso*nite->w/TWOPI);
+          if (E->has_region == 2) { float ru = (lon - E->lon0)/(E->lon1 - E->lon0), rv = (E->lat1 - lat)/(E->lat1 - E->lat0); float rk = sstep(0.f, 0.03f, ru)*sstep(0.f, 0.03f, 1-ru)*sstep(0.f, 0.03f, rv)*sstep(0.f, 0.03f, 1-rv);
+            cif (rk > 0) { RGBA q2 = tex_tri(region, ru, rv, aniso*region->w/(E->lon1 - E->lon0)); nl.r += (q2.r-nl.r)*rk; nl.g += (q2.g-nl.g)*rk; nl.b += (q2.b-nl.b)*rk; } } float nk = E->night*sstep(0.02f,-0.16f, cs)*(1 - 0.0f*cl); cr += nl.r*nk; cg += nl.g*nk; cb += nl.b*nk; }
       }
       // atmosphere: single scattering along the view ray
       float ir=0, ig=0, ib=0, odr=0, odm=0, odz=0; float ct = dot3(d,(float3)S); float pr = 3.f/(16.f*PI)*(1+ct*ct);
@@ -151,7 +153,7 @@ export void body_rows(const uniform Cam * uniform c, uniform float R[], uniform 
       cif (b > 0) edge = sat((Q->radius - dist)/max(pix*tca,1e-6f*Q->radius) + 0.5f);
       cif (edge > 0) {
         float th = sqrt(max(r2 - dd,0.f)/a); tb = tca - th; float3 P = dq*tb - (float3)Cb; // scaled body space
-        float3 pu = P*(1.f/Q->radius); float lon = atan2(pu.y,pu.x), lat = asin(clamp(pu.z,-1.f,1.f)); // planetographic difference ignored
+        float3 pu = P*(1.f/Q->radius); float lon = satan2(pu.y,pu.x), lat = asin(clamp(pu.z,-1.f,1.f)); // planetographic difference ignored
         float3 N = norm3(mk3(P.x,P.y,P.z*iq));
         float uu = lon/TWOPI + 0.5f + Q->rotu, vv = 0.5f - lat/PI; if (Q->flow) uu += jet(lat)*Q->time; uu -= floor(uu);
         float mu = max(-dot3(N,db),0.f); float fp = pix*tb/Q->radius/sqrt(max(mu,0.05f))*T->w/TWOPI/max(cos(lat),0.15f);
@@ -189,7 +191,7 @@ export void body_rows(const uniform Cam * uniform c, uniform float R[], uniform 
             float3 pq = mk3(P.x,P.y,P.z*iq); float bs = dot3(pq,(float3)Sq), as_ = dot3((float3)Sq,(float3)Sq); float3 ca = pq - (float3)Sq*(bs/as_); float ds = sqrt(dot3(ca,ca)); float sh = select(bs < 0, sstep(-0.004f,0.012f,(ds-Q->radius)/Q->radius), 1.f);
             float al = 1 - pow(max(1 - sat(q.a*Q->ringT), 1e-3f), min(0.55f/max(cosr,0.03f), 6.f)); al = sat(al);
             bool lit = (Sb0.z > 0) != (db.z > 0); float br = Q->ringI*Q->sunI*sh*select(lit, 1.f, 0.35f*(1-al*0.7f));
-            float grain = 1 + 0.05f*noise3(rr*0.02f, atan2(P.y,P.x)*60.f, 0.f); 
+            float grain = 1 + 0.05f*noise3(rr*0.02f, satan2(P.y,P.x)*60.f, 0.f); 
             float vis = select(t < tb, 1.f, 1-edge); float aa = al*vis;
             r = r*(1-aa) + q.r*br*aa*grain*Q->expo; g = g*(1-aa) + q.g*br*aa*grain*Q->expo; bl = bl*(1-aa) + q.b*br*aa*grain*Q->expo;
           }

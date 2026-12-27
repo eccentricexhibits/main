@@ -29,7 +29,7 @@ def spike_angles(res, stars, n=6):
             d = np.linspace(2.5*r+4, 6*r+14, 24); xx, yy = (x+d*np.cos(a)).astype(int), (y-d*np.sin(a)).astype(int); ok = (xx >= 0) & (yy >= 0) & (xx < W) & (yy < H)
             if ok.sum() > 12: acc[i] += np.median(res[yy[ok], xx[ok]])
     acc = cv2.GaussianBlur(np.r_[acc, acc, acc].astype(f32)[None], (0, 0), 1.2)[0][360:720]; base = np.median(acc); pk = [i for i in range(360) if acc[i] == max(acc[(i+j) % 360] for j in range(-12, 13)) and acc[i] > base*1.35+0.004]; return sorted(pk, key=lambda i: -acc[i])[:n]
-def lift_stars(img, thr=0.09, white=0.86, bgk=41, maxpatch=260, atlas=6144, spikes=None, minpatch=5, sig=1.1, pcap=460, extra=(), reach=20, verbose=True):
+def lift_stars(img, thr=0.09, white=0.86, bgk=41, maxpatch=260, atlas=6144, spikes=None, minpatch=5, sig=1.1, pcap=460, extra=(), segs=(), reach=20, starsat=0.55, halk=2.0, spk=(0.022, 0.50, 0.0), verbose=True):
     """Separate stars from gas. Returns starless image, star table and a sprite atlas cut from the original pixels."""
     H, W = img.shape[:2]; q = cv2.resize(img, (W//4, H//4), interpolation=cv2.INTER_AREA); bg = np.dstack([cv2.medianBlur((q[..., c]*255).astype(np.uint8), bgk) for c in range(3)]).astype(f32)/255; bg = cv2.resize(cv2.GaussianBlur(bg, (0, 0), 3), (W, H), interpolation=cv2.INTER_LINEAR)
     L = img.max(-1); res = np.clip((img-bg).max(-1), 0, 1); S = cv2.GaussianBlur(L, (0, 0), sig)-cv2.GaussianBlur(L, (0, 0), sig*6)
@@ -47,21 +47,27 @@ def lift_stars(img, thr=0.09, white=0.86, bgk=41, maxpatch=260, atlas=6144, spik
     pk = np.zeros(n, f32); np.maximum.at(pk, lab.ravel(), S.ravel()); ok = (np.arange(n) > 0) & (area >= 3) & (((asp < 1.9) & (dens > 0.45)) | ((pk > 0.45) & (asp < 3)))
     ids = np.flatnonzero(ok); core = np.r_[core1, np.sqrt(area[ids]/math.pi)]; xy = np.vstack([xy1.reshape(-1, 2), ce[ids]]); o = np.argsort(-core); core, xy = core[o], xy[o]; ids = np.arange(len(core)); print("  cores", len(core1), "small", len(o)-len(core1), end=";")
     ang = spikes if spikes is not None else spike_angles(res, [(x, y, r) for (x, y), r in zip(xy, core)]); mask = np.zeros((H, W), np.uint8); size = np.zeros(len(ids)); th = np.radians(np.arange(0, 360, 6)); rb = cv2.GaussianBlur(res, (0, 0), 1.5)
+    src = img; img = img.copy(); rb0 = cv2.GaussianBlur(L, (0, 0), 2.0); xm = np.zeros((H, W), np.uint8)
+    for u, v, w, ln in extra:
+        for a in ang: cv2.line(xm, (int(u*W), int(v*H)), (int(u*W+ln*W*math.cos(math.radians(a))), int(v*H-ln*W*math.sin(math.radians(a)))), 1, int(w))
+    for u0, v0, u1, v1, w in segs: cv2.line(xm, (int(u0*W), int(v0*H)), (int(u1*W), int(v1*H)), 1, int(w))
+    ok = xm[np.clip(xy[:, 1].astype(int), 0, H-1), np.clip(xy[:, 0].astype(int), 0, W-1)] == 0; xy, core, size = xy[ok], core[ok], size[ok]; ids = np.arange(len(core))
     for i, ((x, y), r) in enumerate(zip(xy, core)):
-        hal = 1.6*r+1.5
-        if r > 2.2:
-            for R in np.arange(1.5*r+2, 9*r+30, max(1.0, 0.3*r)):
-                xx, yy = np.clip((x+R*np.cos(th)).astype(int), 0, W-1), np.clip((y+R*np.sin(th)).astype(int), 0, H-1); hal = R
-                if np.percentile(rb[yy, xx], 35) < 0.035: break
-        cv2.circle(mask, (int(round(x)), int(round(y))), int(math.ceil(hal))+1, 1, -1); far = hal
+        hal = 1.5*r+1.5
+        if r > 2.0:                                                       # measure the halo, subtract it, keep the gas texture beneath
+            Rs = np.arange(1.2*r+1, 9*r+30, max(1.0, 0.25*r)); xx = np.clip((x+Rs[:, None]*np.cos(th)).astype(int), 0, W-1); yy = np.clip((y+Rs[:, None]*np.sin(th)).astype(int), 0, H-1); q35 = np.percentile(rb[yy, xx], 35, axis=1); e = np.flatnonzero(q35 < 0.03); e = e[0] if len(e) else len(Rs)-1; R1 = Rs[e]
+            pr = np.percentile(img[yy[:e+1], xx[:e+1]], 14, axis=1); pr = pr-pr[-1]; pr = np.maximum.accumulate(np.maximum(pr, 0)[::-1], 0)[::-1]; h = int(R1)+2; x0, y0, x1, y1 = max(int(x)-h, 0), max(int(y)-h, 0), min(int(x)+h+1, W), min(int(y)+h+1, H); gy, gx = np.mgrid[y0:y1, x0:x1]; d = np.hypot(gx-x, gy-y)
+            img[y0:y1, x0:x1] -= np.dstack([np.interp(d, Rs[:e+1], pr[:, c], right=0) for c in range(3)]).astype(f32); far = R1; hal = halk*r+3; k2 = min(e+2, len(Rs)-1); ring = rb0[yy[k2], xx[k2]]
+            if np.percentile(ring, 72)-np.percentile(ring, 20) < 0.035: hal = max(hal, R1*0.92)   # smooth sky: safe to fill completely
+        else: far = hal
+        cv2.circle(mask, (int(round(x)), int(round(y))), int(math.ceil(hal))+1, 1, -1)
         if r > 2.6:
             for a in ang:
-                ca, sa = math.cos(math.radians(a)), -math.sin(math.radians(a)); d = np.arange(hal, 40*r+60); xx, yy = (x+d*ca).astype(int), (y+d*sa).astype(int); k = (xx >= 0) & (yy >= 0) & (xx < W) & (yy < H); v = rb[yy[k], xx[k]]; vs = np.convolve(v, np.ones(9)/9, "same") if len(v) > 9 else v; bad = np.flatnonzero(vs < 0.022); e = d[k][bad[0]] if len(bad) else (d[k][-1] if k.any() else hal)
-                cv2.line(mask, (int(x), int(y)), (int(x+e*ca), int(y+e*sa)), 1, int(max(3, round(0.55*r)))); far = max(far, min(e, reach*r+16))
+                ca, sa = math.cos(math.radians(a)), -math.sin(math.radians(a)); d = np.arange(hal, 40*r+60); xx, yy = (x+d*ca).astype(int), (y+d*sa).astype(int); k = (xx >= 0) & (yy >= 0) & (xx < W) & (yy < H); v = rb[yy[k], xx[k]]; vs = np.convolve(v, np.ones(9)/9, "same") if len(v) > 9 else v; bad = np.flatnonzero(vs < spk[0]); e = d[k][bad[0]] if len(bad) else (d[k][-1] if k.any() else hal); wl = max(3, spk[1]*r); we = wl+spk[2]*e; px, py = -sa, ca
+                cv2.fillConvexPoly(mask, np.array([(x+px*wl/2, y+py*wl/2), (x+e*ca+px*we/2, y+e*sa+py*we/2), (x+e*ca-px*we/2, y+e*sa-py*we/2), (x-px*wl/2, y-py*wl/2)]).round().astype(np.int32), 1); far = max(far, min(e, reach*r+16))
         size[i] = far
-    for u, v, w, ln in extra:                                            # spikes of stars that sit just outside the frame
-        for a in ang: cv2.line(mask, (int(u*W), int(v*H)), (int(u*W+ln*W*math.cos(math.radians(a))), int(v*H-ln*W*math.sin(math.radians(a)))), 1, int(w))
-    mask = cv2.dilate(mask, np.ones((3, 3), np.uint8)) > 0; gas = fill(img, mask); gas = np.where(mask[..., None], np.minimum(gas, 1), img); diff = np.clip(img-gas, 0, 1)
+    mask |= xm; mask = cv2.dilate(mask, np.ones((3, 3), np.uint8)) > 0; img = np.clip(img, 0, 1); gas = fill(img, mask)
+    grain = img-blur(img, 5); gas = np.where(mask[..., None], np.clip(gas+np.roll(np.where(mask[..., None], 0, grain), (57, 83), (0, 1))*0.8, 0, 1), img); diff = np.clip(src-gas, 0, 1)*(1-xm[..., None]); mx = diff.max(-1, keepdims=True); diff = mx+(diff-mx)*starsat; img = src
     lin = np.where(diff <= 0.04045, diff/12.92, ((diff+0.055)/1.055)**2.4); npatch = min(int((size >= minpatch).sum()), maxpatch); o = np.argsort(-size); A = np.zeros((atlas, atlas, 3), np.uint8); rect = np.zeros((len(ids), 4)); X = Y = 0; rowh = 0; kind = np.zeros(len(ids), int); flux = np.zeros((len(ids), 3)); placed = 0
     for j, i in enumerate(o):
         x, y = xy[i]; h = int(math.ceil(size[i]*1.04))+2
@@ -78,8 +84,25 @@ def lift_stars(img, thr=0.09, white=0.86, bgk=41, maxpatch=260, atlas=6144, spik
     used = min(atlas, int(math.ceil((Y+rowh+2)/256))*256); A = A[:used]; rect[:, 1] *= atlas/used; rect[:, 3] *= atlas/used
     if verbose: print(f"  {len(ids)} stars lifted, {placed} as sprites (atlas {atlas}x{used}), spikes at {ang}, masked {mask.mean()*100:.1f}%", flush=True)
     tab = dict(uv=((xy+0.5)/[W, H]).astype(f32), size=(size/W).astype(f32), core=(core/W).astype(f32), kind=kind, rect=rect.astype(f32), flux=(flux/W/W*4e6).astype(f32)); return gas, tab, A, mask
+def pad_top(gas, tab, frac, dark=0.10, seed=3):
+    """Continue the sky above the frame (for the dome): smooth extension of the top rows, their texture mirrored, stars re-dealt."""
+    H, W = gas.shape[:2]; p = int(H*frac); top = gas[:p][::-1]; big = np.vstack([np.zeros((p, W, 3), f32), gas]); m = np.zeros((H+p, W), bool); m[:p] = True; base = fill(big, m)[:p]; y = np.linspace(0, 1, p)[:, None, None]; f = dark+(1-dark)*y*y*(3-2*y)
+    big[:p] = np.clip((base+(top-blur(top, 70))*np.clip(y*1.5, 0, 1))*f, 0, 1); rs = np.random.RandomState(seed); uv = tab["uv"]; k = np.flatnonzero((uv[:, 1] < frac) & (tab["size"] < 0.03)); v2 = (p-uv[k, 1]*H)/(H+p); u2 = (uv[k, 0]+0.37+0.02*rs.rand(len(k))) % 1.0
+    out = {a: np.concatenate([b, b[k]]) for a, b in tab.items()}; out["uv"] = np.vstack([np.c_[uv[:, 0], (uv[:, 1]*H+p)/(H+p)], np.c_[u2, v2]]).astype(f32); return big, out, p
+def clouds(h, w, seed=1, base=6, octaves=6, stretch=(1.0, 1.0), rough=0.55):
+    """Soft fractal noise field, roughly -1..1."""
+    rs = np.random.RandomState(seed); o = np.zeros((h, w), f32); a = 1.0
+    for i in range(octaves): n = base*2**i; g = rs.randn(max(3, int(n*h/w*stretch[1])+3), max(3, int(n*stretch[0])+3)).astype(f32); o += a*cv2.resize(g, (w, h), interpolation=cv2.INTER_CUBIC); a *= rough
+    return o/2.2
+def guided(I, p, r, eps):
+    b = lambda a: cv2.boxFilter(a, -1, (2*r+1, 2*r+1), borderType=cv2.BORDER_REPLICATE); mi, mp = b(I), b(p); a = (b(I*p)-mi*mp)/(b(I*I)-mi*mi+eps); q = mp-a*mi; return b(a)*I+b(q)
 def bandpass(L, scales, weights): return sum(w*(blur(L, a)-blur(L, b)) for (a, b), w in zip(scales, weights))
 def norm01(a, lo=1, hi=99): p, q = np.percentile(a[::8, ::8], [lo, hi]); return np.clip((a-p)/(q-p+1e-9), 0, 1)
+def cached(name, fn):
+    """Keep slow star separations on disk so depth work can be repeated quickly."""
+    import pickle; p = f"{fl.SCR}/tex/_lift_{name}.pkl"
+    if not os.path.exists(p): g, t, A, m = fn(); pickle.dump((np.round(g*65535).astype(np.uint16), t, A), open(p, "wb"), 4)
+    g, t, A = pickle.load(open(p, "rb")); return g.astype(f32)/65535, t, A
 def save(name, back=None, backD=None, front=None, alpha=None, frontD=None, stars=None, atlas=None, dw=2048, **extra):
     u8 = lambda a: np.round(np.clip(a, 0, 1)*255).astype(np.uint8); d2 = lambda d: cv2.resize(np.dstack([d, d]).astype(f32), (dw, int(round(dw*d.shape[0]/d.shape[1]))), interpolation=cv2.INTER_AREA)
     if back is not None: fl.make_tex(name+"_b", u8(back), 0, force=True); fl.make_tex(name+"_bd", d2(backD), 2, force=True)

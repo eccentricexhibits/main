@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compile the renderer (ISPC kernels + C++/Embree) into one shared library."""
 import re, subprocess, sys, os, concurrent.futures as cf
-HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.environ.get("FL_BUILD", os.path.join(HERE, "_build")); os.makedirs(OUT, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.environ.get("FL_BUILD", os.environ.get("FL_WORK", "/tmp/claude-0/s/792665027933/scratchpad") + "/build"); os.makedirs(OUT, exist_ok=True)
 TYPE = re.compile(r'((?:static\s+|const\s+|uniform\s+|varying\s+)*(?:float3|float|unsigned int(?:32|16|8)?|int|bool|RGBA)\s+)(?=[A-Za-z_])')
 def split_decls(src):
     """ISPC forbids `float a = 1, b = a;` -- rewrite as separate declarations."""
