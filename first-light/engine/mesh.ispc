@@ -13,13 +13,16 @@ struct World {
 struct Geo { const float * uniform V; const float * uniform N; const float * uniform P0; const int * uniform I; const int * uniform mid; const int * uniform pbase; const float * uniform xf; const Mat * uniform mats; const float * uniform UV; const uniform Tex * uniform * uniform texs; };
 
 struct Hit { bool ok; float t; int gp; int inst; float u, v; };
-inline void trace(uniform RTCScene sc, float3 O, float3 D, float tn, float tf, Hit &h) {
+// 'bundle' tells Embree that neighbouring rays run side by side (camera, Sun and mirror rays), which it traces much faster
+inline void trace(uniform RTCScene sc, float3 O, float3 D, float tn, float tf, Hit &h, uniform bool bundle) {
+  uniform RTCIntersectArguments ia; rtcInitIntersectArguments(&ia); ia.flags = bundle ? RTC_RAY_QUERY_FLAG_COHERENT : RTC_RAY_QUERY_FLAG_INCOHERENT;
   varying RTCRayHit r; r.ray.org_x=O.x; r.ray.org_y=O.y; r.ray.org_z=O.z; r.ray.dir_x=D.x; r.ray.dir_y=D.y; r.ray.dir_z=D.z; r.ray.tnear=tn; r.ray.tfar=tf; r.ray.time=0; r.ray.mask=-1; r.ray.flags=0; r.ray.id=0;
-  r.hit.geomID=RTC_INVALID_GEOMETRY_ID; r.hit.instID[0]=RTC_INVALID_GEOMETRY_ID; rtcIntersectV(sc, &r);
+  r.hit.geomID=RTC_INVALID_GEOMETRY_ID; r.hit.instID[0]=RTC_INVALID_GEOMETRY_ID; rtcIntersectV(sc, &r, &ia);
   h.ok = r.hit.geomID != RTC_INVALID_GEOMETRY_ID; h.t = r.ray.tfar; h.gp = r.hit.primID; h.inst = r.hit.instID[0]; h.u = r.hit.u; h.v = r.hit.v;
 }
 inline bool occluded(uniform RTCScene sc, float3 O, float3 D, float tn, float tf) {
-  varying RTCRay r; r.org_x=O.x; r.org_y=O.y; r.org_z=O.z; r.dir_x=D.x; r.dir_y=D.y; r.dir_z=D.z; r.tnear=tn; r.tfar=tf; r.time=0; r.mask=-1; r.flags=0; r.id=0; rtcOccludedV(sc, &r); return r.tfar < 0;
+  uniform RTCOccludedArguments oa; rtcInitOccludedArguments(&oa); oa.flags = RTC_RAY_QUERY_FLAG_COHERENT;
+  varying RTCRay r; r.org_x=O.x; r.org_y=O.y; r.org_z=O.z; r.dir_x=D.x; r.dir_y=D.y; r.dir_z=D.z; r.tnear=tn; r.tfar=tf; r.time=0; r.mask=-1; r.flags=0; r.id=0; rtcOccludedV(sc, &r, &oa); return r.tfar < 0;
 }
 struct UV2 { float a, b; };
 struct Surf { float3 P, N, Ng, col, F0, em; float rough, metal; };
@@ -147,7 +150,7 @@ static noinline void sample(const uniform Cam * uniform c, uniform RTCScene sc, 
       uniform float ii = i + 1.f; uniform float ax = 0.5f + ii*0.7548777f, ay = 0.5f + ii*0.5698403f; ax -= floor(ax); ay -= floor(ay); float sq_ = (float)(i*64 + bay);
       float3 d; float m; cam_ray(c, x+ax, y+ay, d, m); A.mm = m; Hit h; h.ok = false;
       cif (m > 0) {
-        trace(sc, mk3(0,0,0), d, 1e-3f, 1e6f, h);
+        trace(sc, mk3(0,0,0), d, 1e-3f, 1e6f, h, true);
         cif (h.ok) {
           A.cov += 1.f; Surf s; surface(g,h,mk3(0,0,0),d,pix,s); float3 V = d*-1.f; float3 Po = s.P + s.Ng*max(1e-3f, h.t*2e-5f);
           float3 S = mk3(w->sun[0],w->sun[1],w->sun[2]); float3 T0,B0; basis(S,T0,B0); float b1 = 0.5f + sq_*0.7548777f, b2 = 0.5f + sq_*0.5698403f; b1 -= floor(b1); b2 -= floor(b2);
@@ -163,14 +166,14 @@ static noinline void sample(const uniform Cam * uniform c, uniform RTCScene sc, 
           // diffuse bounce
           if (any(s.metal >= 0.55f)) { cif (s.metal >= 0.55f && s.metal < 0.995f) { float3 L = env(w,sky,earth,s.N,1.2f); float kk = (1-s.metal)*0.7f; o = o + mk3(s.col.x*L.x*kk, s.col.y*L.y*kk, s.col.z*L.z*kk); } }   // metals: the small diffuse part needs no ray
           cif (s.metal < 0.55f) {
-            float3 T1,B1; basis(s.N,T1,B1); float r = sqrt(u1); float ss,cc; sincos(TWOPI*u2,&ss,&cc); float3 wd = norm3(T1*(r*cc)+B1*(r*ss)+s.N*sqrt(max(1-u1,0.f))); Hit h2; trace(sc,Po,wd,1e-3f,1e4f,h2); float3 L;
+            float3 T1,B1; basis(s.N,T1,B1); float r = sqrt(u1); float ss,cc; sincos(TWOPI*u2,&ss,&cc); float3 wd = norm3(T1*(r*cc)+B1*(r*ss)+s.N*sqrt(max(1-u1,0.f))); Hit h2; trace(sc,Po,wd,1e-3f,1e4f,h2,false); float3 L;
             cif (h2.ok) L = shade2(sc,g,w,sky,earth,h2,Po,wd,0.02f); else L = env(w,sky,earth,wd,0.5f);
             L = tame(L, 0.30f); float3 k = s.col*(1-s.metal); oi = oi + mk3(k.x*L.x,k.y*L.y,k.z*L.z);
           }
           // specular bounce (GGX half-vector sample)
           { float a = max(s.rough*s.rough,0.0004f); float q = sqrt((1-u2)/(1+(a*a-1)*u2)); q = min(q,1.f); float sq = sqrt(max(1-q*q,0.f)); float ss,cc; sincos(TWOPI*u1,&ss,&cc); float3 T1,B1; basis(s.N,T1,B1); float3 H = norm3(T1*(sq*cc)+B1*(sq*ss)+s.N*q); if (s.rough <= 0.13f) H = s.N;
             float3 rd = d - H*(2*dot3(d,H)); float nr = dot3(rd,s.Ng); rd = sel3(nr < 0.01f, norm3(rd + s.Ng*(0.02f-nr)), rd); float fr = pow(1-sat(dot3(V,H)),5.f)*(1-0.7f*s.rough); float3 F = s.F0 + (mk3(1,1,1)-s.F0)*fr;
-            Hit h2; trace(sc,Po,rd,1e-3f,1e4f,h2); float3 L; cif (h2.ok) L = shade2(sc,g,w,sky,earth,h2,Po,rd,pix+s.rough*0.2f); else L = env(w,sky,earth,rd,a*0.6f);
+            Hit h2; trace(sc,Po,rd,1e-3f,1e4f,h2,all(s.rough <= 0.13f)); float3 L; cif (h2.ok) L = shade2(sc,g,w,sky,earth,h2,Po,rd,pix+s.rough*0.2f); else L = env(w,sky,earth,rd,a*0.6f);
             L = tame(L, 0.16f); float3 lr = mk3(F.x*L.x,F.y*L.y,F.z*L.z); if (s.rough > 0.13f) oi = oi + lr; else o = o + lr; }   // sharp mirrors carry no noise and stay unfiltered
           }
           o = mk3(min(o.x,16.f),min(o.y,16.f),min(o.z,16.f)); oi = mk3(min(oi.x,16.f),min(oi.y,16.f),min(oi.z,16.f)); A.sum = A.sum + o; A.sI = A.sI + oi; A.sS = A.sS + os; A.sV += vis; A.sN = A.sN + s.N; A.sT += h.t; A.sK += 0.3f*(s.col.x+s.F0.x) + 0.6f*(s.col.y+s.F0.y) + 0.1f*(s.col.z+s.F0.z);

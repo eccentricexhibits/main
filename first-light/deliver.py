@@ -9,8 +9,29 @@ CHAPTERS = [(0, "Looking into the past"), (49.6, "Above the air"), (99.6, "Disco
 def run(*a): print(" ".join(a)[:300], flush=True); subprocess.run(a, check=True)
 def meta():
     p = OUT+"/chapters.txt"; c = CHAPTERS+[(600, "")]; open(p, "w").write(";FFMETADATA1\ntitle=First Light: the story of Hubble and Webb\ndate=2026\ncomment=Picture and data credits are at the end of the film and in the show notes.\n"+"".join(f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={int(a*1000)}\nEND={int(b*1000)}\ntitle={t}\n" for (a, t), (b, _) in zip(c, c[1:]))); return p
+def subtitles_off(path):
+    """Clear the 'enabled' bit of the subtitle track (ffmpeg always sets it), so players offer subtitles but do not show them unasked."""
+    import struct
+    def boxes(f, a, b):
+        while a < b-8:
+            f.seek(a); n, t = struct.unpack(">I4s", f.read(8)); h = 8
+            if n == 1: n = struct.unpack(">Q", f.read(8))[0]; h = 16
+            if n == 0: n = b-a
+            yield t, a+h, a+n; a += n
+    with open(path, "r+b") as f:
+        for t, a, b in boxes(f, 0, os.path.getsize(path)):
+            if t != b"moov": continue
+            for t2, a2, b2 in boxes(f, a, b):
+                if t2 != b"trak": continue
+                head = kind = None
+                for t3, a3, b3 in boxes(f, a2, b2):
+                    if t3 == b"tkhd": head = a3
+                    if t3 == b"mdia":
+                        for t4, a4, _ in boxes(f, a3, b3):
+                            if t4 == b"hdlr": f.seek(a4+8); kind = f.read(4)
+                if kind == b"sbtl": f.seek(head+3); v = f.read(1)[0]; f.seek(head+3); f.write(bytes([v & ~1]))
 def mux(video, out, vopts):
-    run("ffmpeg", "-v", "error", "-stats_period", "60", "-y", "-i", video, "-i", AU+"/stereo.wav", "-i", AU+"/surround51.wav", "-i", OUT+"/first-light_en.srt", "-i", meta(), "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s", "-map_metadata", "4", "-map_chapters", "4", *vopts, "-c:a", "aac", "-b:a:0", "320k", "-b:a:1", "640k", "-filter:a:1", "aformat=channel_layouts=5.1", "-c:s", "mov_text", "-metadata:s:a:0", "language=eng", "-metadata:s:a:0", "title=Stereo", "-metadata:s:a:1", "language=eng", "-metadata:s:a:1", "title=5.1 surround", "-metadata:s:s:0", "language=eng", "-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:s:0", "0", "-t", "600", "-movflags", "+faststart", out)
+    run("ffmpeg", "-v", "error", "-stats_period", "60", "-y", "-i", video, "-i", AU+"/stereo.wav", "-i", AU+"/surround51.wav", "-i", OUT+"/first-light_en.srt", "-i", meta(), "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s", "-map_metadata", "4", "-map_chapters", "4", *vopts, "-c:a", "aac", "-b:a:0", "320k", "-b:a:1", "640k", "-filter:a:1", "aformat=channel_layouts=5.1", "-c:s", "mov_text", "-metadata:s:a:0", "language=eng", "-metadata:s:a:0", "title=Stereo", "-metadata:s:a:1", "language=eng", "-metadata:s:a:1", "title=5.1 surround", "-metadata:s:s:0", "language=eng", "-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:s:0", "0", "-t", "600", "-movflags", "+faststart", out); subtitles_off(out)
     j = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", out], capture_output=True, text=True).stdout); print(os.path.basename(out), f"{os.path.getsize(out)/1e6:.0f} MB, {float(j['format']['duration']):.2f} s", "|", "; ".join(f"{s['codec_name']} {s.get('width', '')}{'x' if 'width' in s else ''}{s.get('height', s.get('channels', ''))} {s.get('nb_frames', '')}" for s in j["streams"]), flush=True)
 def sound():
     """The mixes as WAV files with their speaker order written into the header."""

@@ -81,13 +81,13 @@ void fl_sprites(const Cam* c, float* R, float* G, float* B, int n, const Sprite*
 struct Model { RTCDevice dev; RTCScene top; std::vector<RTCScene> sub; std::vector<RTCGeometry> inst; };
 static RTCDevice g_dev = nullptr;
 Model* fl_model(const float* V, int nv, const int* I, const int* pbase, int nobj, int dynamic) {
-  if (!g_dev) g_dev = rtcNewDevice("threads=4"); Model* m = new Model; m->dev = g_dev; m->top = rtcNewScene(g_dev); rtcSetSceneFlags(m->top, RTC_SCENE_FLAG_DYNAMIC); rtcSetSceneBuildQuality(m->top, RTC_BUILD_QUALITY_LOW);
-  for (int o = 0; o < nobj; o++) { RTCScene s = rtcNewScene(g_dev); rtcSetSceneFlags(s, dynamic ? RTC_SCENE_FLAG_DYNAMIC : RTC_SCENE_FLAG_NONE); rtcSetSceneBuildQuality(s, dynamic ? RTC_BUILD_QUALITY_LOW : RTC_BUILD_QUALITY_HIGH); int np = pbase[o+1]-pbase[o];
-    if (np > 0) { RTCGeometry g = rtcNewGeometry(g_dev, RTC_GEOMETRY_TYPE_TRIANGLE); rtcSetSharedGeometryBuffer(g, RTC_BUFFER_TYPE_VERTEX, 0, RTC_FORMAT_FLOAT3, V, 0, 12, nv); rtcSetSharedGeometryBuffer(g, RTC_BUFFER_TYPE_INDEX, 0, RTC_FORMAT_UINT3, I + 3L*pbase[o], 0, 12, np); if (dynamic) rtcSetGeometryBuildQuality(g, RTC_BUILD_QUALITY_LOW); rtcCommitGeometry(g); rtcAttachGeometry(s, g); rtcReleaseGeometry(g); }
+  if (!g_dev) g_dev = rtcNewDevice("threads=4"); Model* m = new Model; m->dev = g_dev; m->top = rtcNewScene(g_dev); rtcSetSceneBuildQuality(m->top, RTC_BUILD_QUALITY_HIGH);      // good search trees everywhere: building them costs milliseconds, tracing through poor ones costs seconds a frame
+  for (int o = 0; o < nobj; o++) { RTCScene s = rtcNewScene(g_dev); rtcSetSceneBuildQuality(s, RTC_BUILD_QUALITY_HIGH); int np = pbase[o+1]-pbase[o];
+    if (np > 0) { RTCGeometry g = rtcNewGeometry(g_dev, RTC_GEOMETRY_TYPE_TRIANGLE); rtcSetSharedGeometryBuffer(g, RTC_BUFFER_TYPE_VERTEX, 0, RTC_FORMAT_FLOAT3, V, 0, 12, nv); rtcSetSharedGeometryBuffer(g, RTC_BUFFER_TYPE_INDEX, 0, RTC_FORMAT_UINT3, I + 3L*pbase[o], 0, 12, np); rtcCommitGeometry(g); rtcAttachGeometry(s, g); rtcReleaseGeometry(g); }
     rtcCommitScene(s); m->sub.push_back(s); RTCGeometry q = rtcNewGeometry(g_dev, RTC_GEOMETRY_TYPE_INSTANCE); rtcSetGeometryInstancedScene(q, s); rtcSetGeometryTimeStepCount(q, 1); rtcCommitGeometry(q); rtcAttachGeometryByID(m->top, q, o); m->inst.push_back(q); }
   rtcCommitScene(m->top); return m;
 }
-void fl_model_rebuild(Model* m, int o) { RTCGeometry g = rtcGetGeometry(m->sub[o], 0); rtcUpdateGeometryBuffer(g, RTC_BUFFER_TYPE_VERTEX, 0); rtcCommitGeometry(g); rtcCommitScene(m->sub[o]); }
+void fl_model_rebuild(Model* m, int o) { RTCGeometry g = rtcGetGeometry(m->sub[o], 0); rtcSetSceneBuildQuality(m->sub[o], RTC_BUILD_QUALITY_MEDIUM); rtcUpdateGeometryBuffer(g, RTC_BUFFER_TYPE_VERTEX, 0); rtcCommitGeometry(g); rtcCommitScene(m->sub[o]); }
 void fl_model_xf(Model* m, const float* xf, const int* vis) { for (size_t o = 0; o < m->inst.size(); o++) { rtcSetGeometryTransform(m->inst[o], 0, RTC_FORMAT_FLOAT3X4_ROW_MAJOR, xf + 12*o); if (vis[o]) rtcEnableGeometry(m->inst[o]); else rtcDisableGeometry(m->inst[o]); rtcCommitGeometry(m->inst[o]); } rtcCommitScene(m->top); }
 static float* Qbuf[17]; static long Qn = 0;
 long fl_model_draw(const Cam* c, Model* m, const Geo* g, const World* w, const Tex* sky, const Tex* earth, float* R, float* G, float* B, float expo) {
