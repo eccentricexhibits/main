@@ -36,7 +36,7 @@ The film is computer animation built on real data and real pictures. Where somet
 | 3:26 | Jupiter and Saturn | Hubble (OPAL) and Cassini maps | The comet scars are a reconstruction |
 | 3:45 | Pillars of Creation (visible light) | Hubble picture | Depth is an artistic estimate |
 | 4:25 | Black hole | Light paths traced through curved space | A simulation, as the caption says |
-| 4:37 | Hubble Ultra Deep Field | 4,108 galaxies placed by their measured distances | Outside Hubble's real frame the same galaxies are dealt out again |
+| 4:37 | Hubble Ultra Deep Field | 3,952 galaxies, cut out of Hubble's picture and placed by their measured distances | Camera noise was filtered out. Where one galaxy hides part of another, the hidden part is filled from its far side. Outside Hubble's real frame the same galaxies are dealt out again |
 | 5:16 | Stretched light | The real stretching ratio, about eightfold | |
 | 5:41 | Launch of Webb | Ariane 5 model | |
 | 5:52 | Webb leaves its rocket; unfolding | NASA Webb model, in the true order of steps; the Earth and its clouds as satellites saw them that same day, 25 December 2021 | Two weeks pass in thirty seconds, in softer light than sunlight in space |

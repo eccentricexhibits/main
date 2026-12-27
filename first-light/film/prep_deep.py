@@ -44,5 +44,58 @@ def cut(NMAX=4200):
             m = 3 if cs == 256 else 2; S[Y+m:Y+cs-m, X+m:X+cs-m] = cv2.resize(q, (cs-2*m, cs-2*m), interpolation=cv2.INTER_AREA if 2*R+1 > cs else cv2.INTER_CUBIC).clip(0); rec.append(((X+m)/8192, (Y+m)/8192, (X+cs-m)/8192, (Y+cs-m)/8192, xx, yy, zz, mm, R, q.reshape(-1, 3).sum(0)[0]/q.sum())); X += cs
         X = 0; Y += cs
     HT = 4096 if Y <= 4096 else 8192; print("atlas height", Y, HT); S = S[:HT]; rec = np.array(rec, np.float32); rec[:, [1, 3]] *= 8192/HT; fl.make_tex("gals", S, 1, force=True); np.save(fl.TEXD+"/gals.npy", rec); print("stars left out", ns, [t[:5] for t in st_ if t[-1]][:40]); print("not stars", [t[:5] for t in st_ if not t[-1]][:20]); print("galaxies", len(rec), "z", np.percentile(rec[:, 6], [1, 25, 50, 75, 99]).round(2)); cv2.imwrite(fl.SCR+"/thumbs/gals.jpg", srgb8(1-np.exp(-1.6*S[:1536:1, :3072]))[..., ::-1])
+def quiet(im):
+    """Take the camera noise out of the photograph (0..1, as displayed) without softening the galaxies: at every scale, detail is kept where it stands above the noise around it."""
+    H, W = im.shape[:2]; C = np.array([[1, 1, 1], [1, 0, -1], [1, -2, 1]], f32); C /= np.linalg.norm(C, axis=1, keepdims=True); out = np.zeros_like(im); ker = np.array([1, 4, 6, 4, 1], f32)/16
+    for c in range(3):
+        a = im@C[c]; o = np.zeros((H, W), f32)
+        for j in range(5):
+            k = np.zeros(4*2**j+1, f32); k[::2**j] = ker; b = cv2.sepFilter2D(a, -1, k, k, borderType=cv2.BORDER_REFLECT); w = a-b; a = b
+            B = 200; m = np.abs(w[:H//B*B, :W//B*B:]).reshape(H//B, B, W//B, B).transpose(0, 2, 1, 3).reshape(H//B, W//B, -1)[..., ::7]; sd = cv2.resize(cv2.medianBlur((np.median(m, -1)/.6745).astype(f32), 5), (W, H), interpolation=cv2.INTER_LINEAR)      # noise here, at this scale
+            e = cv2.GaussianBlur(w*w, (0, 0), (1.6 if c == 0 else 2.4)*2**j*(.8 if j > 2 else 1)); g = np.clip(1-(2.3 if c == 0 else 3.0)*sd*sd/np.maximum(e, 1e-12), 0, 1); o += w*g*np.sqrt(g)
+        o += a; out += o[..., None]*C[c]
+    return out
+def recut():
+    """Second pass over the galaxies chosen by cut(), in the same order: quieter pictures; light shared smoothly between galaxies that overlap; fragments given back to the galaxy they belong to."""
+    from scipy.spatial import cKDTree
+    G = np.load(fl.TEXD+"/gals.npy"); c = np.load(fl.TEXD+"/hudf_cat.npz"); im = cv2.imread(A+"img/hudf.tif")[..., ::-1].astype(f32)/255; H, W = im.shape[:2]; Q = quiet(im); lum = lambda a: a.mean(-1)
+    t = np.clip(cv2.GaussianBlur(lum(Q), (0, 0), 1.2)/.55-.35, 0, 1)[..., None]; Q = np.clip(Q*(1-t)+im*t, 0, 1); del im, t; L = np.where(Q <= .04045, Q/12.92, ((Q+.055)/1.055)**2.4).astype(f32); del Q      # bright parts: the photograph itself
+    small = cv2.resize(L, (W//10, H//10), interpolation=cv2.INTER_AREA); sky = np.stack([cv2.resize(cv2.GaussianBlur(cv2.erode(cv2.medianBlur(small[..., k], 5), np.ones((25, 25))), (0, 0), 14), (W, H), interpolation=cv2.INTER_LINEAR) for k in range(3)], -1); L = np.maximum(L-sky*1.02-.0006, 0); del sky; I = cv2.GaussianBlur(lum(L), (0, 0), 1.3)
+    x, y, z, mag = (np.concatenate([G[:, k], c[n]]) for k, n in ((4, "x"), (5, "y"), (6, "z"), (7, "mag"))); N = len(G); d, i = cKDTree(G[:, 4:6]).query(np.c_[c["x"], c["y"]]); new = np.concatenate([np.ones(N, bool), (d > 1.5) & np.isfinite(c["mag"]) & (c["x"] > 5) & (c["x"] < W-5) & (c["y"] > 5) & (c["y"] < H-5)]); ids = np.flatnonzero(new); x, y, z, mag = x[ids], y[ids], z[ids], mag[ids]; M = len(x); r0 = np.clip(4+26*10**(-.2*(mag-22.5)), 5, 150); T = cKDTree(np.c_[x, y]); own = np.arange(M); xi, yi = x.round().astype(int), y.round().astype(int)
+    def share(k, F, m=2.6):      # the part of image F that has a counterpart on the far side of galaxy k's centre, and the window it was taken in
+        r = int(np.clip(m*2.1*r0[k], 14, 330)); a0, b0, a1, b1 = max(xi[k]-r, 0), max(yi[k]-r, 0), min(xi[k]+r+1, W), min(yi[k]+r+1, H); X = 2*xi[k]-np.arange(a0, a1); Y = 2*yi[k]-np.arange(b0, b1); far = np.ix_(np.clip(Y, 0, H-1), np.clip(X, 0, W-1)); A1, B1 = F[b0:b1, a0:a1], F[far]; K1, K2 = (np.clip(Sum[q_]/(I[q_]+1e-4)*2.5-.9, 0, 1) for q_ in (np.ix_(np.arange(b0, b1), np.arange(a0, a1)), far)); q = np.minimum(A1, B1); full_ = q+(np.maximum(A1, B1)-q)*np.where(A1 < B1, K1, K2)      # where a brighter neighbour covers one side, the other side counts
+        d2 = (np.arange(a0, a1)-x[k])[None]**2+(np.arange(b0, b1)-y[k])[:, None]**2; rb = np.sqrt(d2).astype(int); pro = np.bincount(rb.ravel(), q.ravel())/np.maximum(np.bincount(rb.ravel()), 1); q = np.minimum(full_, np.maximum(q, 2.2*pro[rb]))      # but no more than the galaxy's own profile allows
+        return (cv2.GaussianBlur(q.astype(f32), (0, 0), 1.6)*np.exp(-np.maximum(d2/(2*(2.1*r0[k])**2)-.25, 0)*1.1)).astype(f32), (1e-5*np.exp(-np.sqrt(d2)/r0[k]*2.2)).astype(f32), (a0, b0, a1, b1)
+    order = np.argsort(mag); Res = I.copy(); Sum = np.full((H, W), 1e-7, f32); part = {}
+    for k in order:      # brightest first; each fainter galaxy is measured on what the brighter ones leave
+        t, pr, (a0, b0, a1, b1) = share(k, Res); at = float(t[yi[k]-b0-2:yi[k]-b0+3, xi[k]-a0-2:xi[k]-a0+3].mean()) if t.size else 0.; al = float(I[max(yi[k]-2, 0):yi[k]+3, max(xi[k]-2, 0):xi[k]+3].mean()); part[int(k)] = (t+pr, (a0, b0, a1, b1), at/max(al, 1e-6)); Res[b0:b1, a0:a1] = np.maximum(Res[b0:b1, a0:a1]-t, 0); Sum[b0:b1, a0:a1] += t+pr
+    for i in order:      # fragments: at the same distance, or hardly brighter than the body of the galaxy they lie in
+        if own[i] != i: continue
+        for j in T.query_ball_point((x[i], y[i]), 1.3*r0[i]):
+            if j == i or own[j] != j or mag[j] < mag[i]+.4: continue
+            d = math.hypot(x[i]-x[j], y[i]-y[j]); same = np.isfinite(z[j]) and np.isfinite(z[i]) and abs(z[i]-z[j]) < .06*(1+z[i]) and d < 1.1*r0[i]
+            if same or (d < .95*r0[i] and mag[j] > mag[i]+1.2 and part[int(j)][2] < .55): own[j] = i
+    print("fragments given back:", (own[:N] != np.arange(N)).sum(), "of", N, "| among the 230 brightest:", (own[np.argsort(mag[:N])[:230]] != np.argsort(mag[:N])[:230]).sum()); kids = {}
+    for j in range(M):
+        if own[j] != j: kids.setdefault(int(own[j]), []).append(j)
+    cells = []; rec = G.copy(); cs = np.zeros(N, int)
+    for i in range(N):
+        if own[i] != i: cells.append(None); continue
+        R = int(np.clip(max(2.3*r0[i], G[i, 8]*1.25), 12, 190)); w = 2*R+1; a, b = xi[i]-R, yi[i]-R; mine = np.zeros((w, w), f32); al = np.ones((w, w), f32); full = np.zeros((w, w, 3), f32); a0, b0, a1, b1 = max(a, 0), max(b, 0), min(a+w, W), min(b+w, H); full[b0-b:b1-b, a0-a:a1-a] = L[b0:b1, a0:a1]; al[b0-b:b1-b, a0-a:a1-a] = Sum[b0:b1, a0:a1]
+        for k in [i]+kids.get(i, []):
+            t, (p0, q0, p1, q1), _ = part[int(k)]; u0, v0, u1, v1 = max(p0, a), max(q0, b), min(p1, a+w), min(q1, b+w)
+            if u1 > u0 and v1 > v0: mine[v0-b:v1-b, u0-a:u1-a] += t[v0-q0:v1-q0, u0-p0:u1-p0]
+        sh = cv2.GaussianBlur((mine/al).clip(0, 1), (0, 0), 1.0); hid = np.clip(1.6-sh*3.2, 0, 1)*np.clip(sh[::-1, ::-1]*3.2-1.6, 0, 1); yy, xx = np.mgrid[-R:R+1, -R:R+1].astype(f32); dd = np.hypot(xx, yy); q = full*sh[..., None]; q = q+(q[::-1, ::-1]-q)*hid[..., None]; ring = (dd > .80*R) & (dd < .97*R); lv = np.median(q[ring], 0); q = np.maximum(q-lv*1.05, 0)      # nothing is left at the rim
+        l_ = cv2.GaussianBlur(q.mean(-1), (0, 0), 2.2); seg = (l_ > .0011).astype(np.uint8); n_, lab, st, _ = cv2.connectedComponentsWithStats(seg, connectivity=8); core = lab[R-3:R+4, R-3:R+4]; best = np.bincount(core[core > 0]).argmax() if (core > 0).any() else 0
+        if best == 0: cells.append(None); continue
+        m = cv2.GaussianBlur(cv2.dilate((lab == best).astype(f32), np.ones((5, 5))), (0, 0), 2.0)*np.clip(l_/.0045, 0, 1)*np.clip((1-dd/R)/.30, 0, 1); q = q*m[..., None]; g_ = q.mean(-1, keepdims=True); hw = np.clip(1-g_/.22, .02, 1); hue = (q*hw).reshape(-1, 3).sum(0); hue = hue/max(hue.mean(), 1e-9); f = .90*np.clip(l_/.03, .35, 1)[..., None]; q = np.maximum(g_*((1-f)*(1+(hue-1)*.80))+q*f, 0)      # the faint outskirts take the colour of the whole
+        ext = dd[(q.max(-1) > .0012)]; r2 = int(np.clip((ext.max() if len(ext) else 6)+3, 8, R)); q = q[R-r2:R+r2+1, R-r2:R+r2+1]; cells.append(q); rec[i, 8] = r2; cs[i] = 384 if r2 > 124 else 256 if r2 > 62 else 128 if r2 > 30 else 64
+    print("cells", {k: int((cs == k).sum()) for k in (384, 256, 128, 64)}, "empty", int((cs == 0).sum())); S = np.zeros((8192, 8192, 3), f32); X = Y = 0; rec[:, :4] = 8190/8192
+    for size in (384, 256, 128, 64):
+        for i in np.flatnonzero(cs == size):
+            if X+size > 8192: X = 0; Y += size
+            assert Y+size <= 8190; mg = 3 if size > 128 else 2; n = size-2*mg; q = cells[i]; S[Y+mg:Y+size-mg, X+mg:X+size-mg] = cv2.resize(q, (n, n), interpolation=cv2.INTER_AREA if len(q) > n else cv2.INTER_CUBIC).clip(0); rec[i, :4] = (X+mg)/8192, (Y+mg)/8192, (X+size-mg)/8192, (Y+size-mg)/8192; X += size
+        if X: X = 0; Y += size
+    HT = 4096 if Y <= 4090 else 8192; S = S[:HT]; rec[:, [1, 3]] *= 8192/HT; print("atlas", Y, HT); name = os.environ.get("FL_GALS", "gals"); fl.make_tex(name, S, 1, force=True); np.save(f"{fl.TEXD}/{name}.npy", rec); print("galaxies", int((cs > 0).sum()))
 if __name__ == "__main__":
-    for k in sys.argv[1:] or ["deep", "cut"]: globals()[k]()
+    for k in sys.argv[1:] or ["deep", "cut", "recut"]: globals()[k]()
