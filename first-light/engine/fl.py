@@ -6,14 +6,14 @@ fp = C.POINTER(C.c_float)
 def P(a, t=C.c_float): return a.ctypes.data_as(C.POINTER(t))
 class Cam(C.Structure): _fields_ = [("W", C.c_int), ("H", C.c_int), ("proj", C.c_int), ("pad", C.c_int), ("cx", C.c_float), ("cy", C.c_float), ("f", C.c_float), ("rad", C.c_float), ("right", C.c_float*3), ("up", C.c_float*3), ("fwd", C.c_float*3)]
 class Tex(C.Structure): _fields_ = [("data", C.c_void_p), ("w", C.c_int), ("h", C.c_int), ("nlev", C.c_int), ("fmt", C.c_int), ("wrapx", C.c_int), ("pad", C.c_int), ("off", C.c_int*16), ("lw", C.c_int*16), ("lh", C.c_int*16)]
-class Earth(C.Structure): _fields_ = [("C", C.c_float*3), ("pad0", C.c_float), ("M", C.c_float*9), ("sun", C.c_float*3), ("sunI", C.c_float), ("expo", C.c_float), ("night", C.c_float), ("airglow", C.c_float), ("amb", C.c_float), ("lon0", C.c_float), ("lon1", C.c_float), ("lat0", C.c_float), ("lat1", C.c_float), ("glint", C.c_float), ("cloudk", C.c_float), ("mie", C.c_float), ("hazek", C.c_float), ("moon", C.c_float*3), ("moonI", C.c_float), ("steps", C.c_int), ("has_night", C.c_int), ("has_cloud", C.c_int), ("has_region", C.c_int), ("cloud_rot", C.c_float), ("bump", C.c_float), ("pad1", C.c_float*2)]
+class Earth(C.Structure): _fields_ = [("C", C.c_float*3), ("pad0", C.c_float), ("M", C.c_float*9), ("sun", C.c_float*3), ("sunI", C.c_float), ("expo", C.c_float), ("night", C.c_float), ("airglow", C.c_float), ("amb", C.c_float), ("lon0", C.c_float), ("lon1", C.c_float), ("lat0", C.c_float), ("lat1", C.c_float), ("glint", C.c_float), ("cloudk", C.c_float), ("mie", C.c_float), ("hazek", C.c_float), ("moon", C.c_float*3), ("moonI", C.c_float), ("steps", C.c_int), ("has_night", C.c_int), ("has_cloud", C.c_int), ("has_region", C.c_int), ("cloud_rot", C.c_float), ("bump", C.c_float), ("pad1", C.c_float*2), ("r2", C.c_float*4)]
 class Body(C.Structure): _fields_ = [("C", C.c_float*3), ("radius", C.c_float), ("flat", C.c_float), ("minn", C.c_float), ("limb", C.c_float), ("expo", C.c_float), ("M", C.c_float*9), ("sun", C.c_float*3), ("sunI", C.c_float), ("amb", C.c_float*3), ("bump", C.c_float), ("ring0", C.c_float), ("ring1", C.c_float), ("ringI", C.c_float), ("ringT", C.c_float), ("has_norm", C.c_int), ("has_ring", C.c_int), ("flow", C.c_int), ("pad", C.c_int), ("rotu", C.c_float), ("time", C.c_float), ("haze", C.c_float), ("hazew", C.c_float), ("hazec", C.c_float*3), ("term", C.c_float)]
 class Shell(C.Structure): _fields_ = [("C", C.c_float*3), ("R0", C.c_float), ("ax", C.c_float*3), ("ku", C.c_float), ("ay", C.c_float*3), ("kv", C.c_float), ("az", C.c_float*3), ("relief", C.c_float), ("gain", C.c_float*3), ("alpha", C.c_float), ("u0", C.c_float), ("v0", C.c_float), ("edge", C.c_float), ("dmid", C.c_float), ("soft", C.c_float), ("sat", C.c_float), ("floor", C.c_float), ("fog", C.c_float), ("fogc", C.c_float*3), ("gam", C.c_float), ("steps", C.c_int), ("over", C.c_int), ("pad", C.c_int*2)]
 class Grade(C.Structure): _fields_ = [("expo", C.c_float), ("knee", C.c_float), ("maxw", C.c_float), ("sat", C.c_float), ("gamma", C.c_float), ("lift", C.c_float), ("vign", C.c_float), ("grain", C.c_float), ("fade", C.c_float), ("tint", C.c_float*3), ("frame", C.c_float), ("bits", C.c_float), ("proj", C.c_int), ("cx", C.c_float), ("cy", C.c_float), ("rad", C.c_float)]
 class Mat(C.Structure): _fields_ = [("col", C.c_float*3), ("metal", C.c_float), ("rough", C.c_float), ("bump", C.c_float), ("freq", C.c_float), ("emis", C.c_float), ("col2", C.c_float*3), ("p0", C.c_float), ("kind", C.c_int), ("pad", C.c_int*3)]
 class Lobe(C.Structure): _fields_ = [("dir", C.c_float*3), ("sharp", C.c_float), ("col", C.c_float*3), ("pad", C.c_float)]
 class World(C.Structure): _fields_ = [("sun", C.c_float*3), ("sunI", C.c_float), ("sunc", C.c_float*3), ("sunr", C.c_float), ("Ec", C.c_float*3), ("Er", C.c_float), ("EM", C.c_float*9), ("Eon", C.c_float), ("Eamb", C.c_float), ("skyk", C.c_float), ("skyM", C.c_float*9), ("fill", C.c_float*3), ("pad", C.c_float), ("nlobe", C.c_int), ("frame", C.c_int), ("spp", C.c_int), ("bounces", C.c_int), ("lobes", Lobe*6)]
-class Geo(C.Structure): _fields_ = [(k, C.c_void_p) for k in ("V", "N", "P0", "I", "mid", "pbase", "xf", "mats")]
+class Geo(C.Structure): _fields_ = [(k, C.c_void_p) for k in ("V", "N", "P0", "I", "mid", "pbase", "xf", "mats", "UV", "texs")]
 SPR = np.dtype([("c", "3f4"), ("ex", "3f4"), ("ey", "3f4"), ("uv", "4f4"), ("rgb", "3f4"), ("alpha", "f4")])
 L.fl_model.restype = C.c_void_p; L.fl_model_draw.restype = C.c_long
 
@@ -149,12 +149,12 @@ class ShellMap:
 def mat(col, metal=0.0, rough=0.5, bump=0.0, freq=8.0, emis=0.0, kind=0, col2=(0, 0, 0), p0=0.1): return dict(col=col, metal=metal, rough=rough, bump=bump, freq=freq, emis=emis, kind=kind, col2=col2, p0=p0)
 class Model:
     """Rigid groups of triangles. objs: list of (name, verts Nx3, normals Nx3, faces Mx3, material index array M)."""
-    def __init__(s, objs, mats, dynamic=False):
-        s.names = [o[0] for o in objs]; nv = 0; V, N, I, M, pb = [], [], [], [], [0]
+    def __init__(s, objs, mats, dynamic=False, uv=None, texs=()):
+        s.UV = None if uv is None else np.ascontiguousarray(uv, f32); s.tn = list(texs); s.names = [o[0] for o in objs]; nv = 0; V, N, I, M, pb = [], [], [], [], [0]
         for _, v, n, f, m in objs: V.append(v); N.append(n); I.append(np.asarray(f, np.int64)+nv); M.append(np.broadcast_to(m, (len(f),))); nv += len(v); pb.append(pb[-1]+len(f))
         s.V = np.ascontiguousarray(np.concatenate(V), f32); s.V = np.vstack([s.V, np.zeros((2, 3), f32)]).copy(); s.N = np.ascontiguousarray(np.concatenate(N), f32); s.I = np.ascontiguousarray(np.concatenate(I), np.int32); s.mid = np.ascontiguousarray(np.concatenate(M), np.int32); s.pb = np.array(pb, np.int32); s.n = len(objs); s.vb = np.cumsum([0]+[len(o[1]) for o in objs]); s.P0 = s.V.copy()
         s.mats = (Mat*len(mats))()
-        for q, m in zip(s.mats, mats): q.col[:] = m["col"]; q.metal, q.rough, q.bump, q.freq, q.emis, q.p0, q.kind = m["metal"], m["rough"], m["bump"], m["freq"], m["emis"], m["p0"], m["kind"]; q.col2[:] = m["col2"]
+        for q, m in zip(s.mats, mats): q.col[:] = m["col"]; q.metal, q.rough, q.bump, q.freq, q.emis, q.p0, q.kind = m["metal"], m["rough"], m["bump"], m["freq"], m["emis"], m["p0"], m["kind"]; q.col2[:] = m["col2"]; q.pad[0] = m.get("tex", 0)
         s.h = L.fl_model(P(s.V), len(s.V)-2, P(s.I, C.c_int), P(s.pb, C.c_int), s.n, int(dynamic)); s.xf = np.tile(np.eye(3, 4, dtype=f32), (s.n, 1, 1)); s.vis = np.ones(s.n, np.int32)
     def pose(s, R, t, local=None, vis=None):
         """World pose (R, t camera-relative) times optional per-object local 3x4 matrices."""
@@ -162,9 +162,9 @@ class Model:
         L.fl_model_xf(C.c_void_p(s.h), P(s.xf), P(s.vis, C.c_int)); return s
     def reshape(s, o, verts, normals): a, b = s.vb[o], s.vb[o+1]; s.V[a:b] = verts; s.N[a:b] = normals; L.fl_model_rebuild(C.c_void_p(s.h), o)
     def draw(s, fr, c, w, sky, earth, expo=1.0):
-        g = Geo(); g.V, g.N, g.P0, g.I, g.mid, g.pbase, g.xf = (a.ctypes.data for a in (s.V, s.N, s.P0, s.I, s.mid, s.pb, s.xf)); g.mats = C.addressof(s.mats); return L.fl_model_draw(C.byref(c), C.c_void_p(s.h), C.byref(g), C.byref(w), C.byref(sky), C.byref(earth if earth is not None else sky), *fr.ch, C.c_float(expo))
-def world(sun, sunI=3.0, sunc=(1, 0.97, 0.92), sunr=0.0047, spp=6, frame=0, fill=(0, 0, 0), skyk=0.0, lobes=(), Ec=None, EM=None, Eamb=1.0):
-    w = World(); w.sun[:] = norm(sun); w.sunI = sunI; w.sunc[:] = sunc; w.sunr = sunr; w.spp = spp; w.frame = frame; w.fill[:] = fill; w.skyk = skyk; w.skyM[:] = np.eye(3).ravel(); w.Er = 6371.
+        g = Geo(); g.V, g.N, g.P0, g.I, g.mid, g.pbase, g.xf = (a.ctypes.data for a in (s.V, s.N, s.P0, s.I, s.mid, s.pb, s.xf)); g.mats = C.addressof(s.mats); g.UV = s.UV.ctypes.data if s.UV is not None else None; tp = (C.c_void_p*max(len(s.tn), 1))(*[C.addressof(tex(n)) for n in s.tn]); g.texs = C.addressof(tp); return L.fl_model_draw(C.byref(c), C.c_void_p(s.h), C.byref(g), C.byref(w), C.byref(sky), C.byref(earth if earth is not None else sky), *fr.ch, C.c_float(expo))
+def world(sun, sunI=3.0, sunc=(1, 0.97, 0.92), sunr=0.0047, spp=6, frame=0, fill=(0, 0, 0), skyk=0.0, lobes=(), Ec=None, EM=None, Eamb=1.0, bounces=1):
+    w = World(); w.bounces = bounces; w.sun[:] = norm(sun); w.sunI = sunI; w.sunc[:] = sunc; w.sunr = sunr; w.spp = spp; w.frame = frame; w.fill[:] = fill; w.skyk = skyk; w.skyM[:] = np.eye(3).ravel(); w.Er = 6371.
     if Ec is not None: w.Ec[:] = Ec; w.EM[:] = np.asarray(EM).ravel(); w.Eon = 1; w.Eamb = Eamb
     w.nlobe = len(lobes)
     for q, (d, sh, col) in zip(w.lobes, lobes): q.dir[:] = norm(d); q.sharp = sh; q.col[:] = col

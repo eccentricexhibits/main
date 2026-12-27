@@ -184,3 +184,86 @@ class Hubble:
 def get(name):
     if name not in _CR: _CR[name] = {"hubble": Hubble, "webb": Webb}[name]()
     return _CR[name]
+def from_pkl(name, matfn, groups=None, scale=1.0, R=None, t=(0, 0, 0), prefix=None, drop=None, texfix=None, cull=None, split=None):
+    """NASA model file -> renderer model. matfn(part) -> material dict; groups(part) -> rigid group name."""
+    import pickle, cv2
+    P = pickle.load(open(f"{fl.SCR}/assets/models/{name}.pkl", "rb")); R = np.eye(3) if R is None else np.asarray(R, float); G = {}; mats = []; key = {}; texs = []
+    if split: P = [q for p in P for q in split(p)]
+    for p in P:
+        if drop and drop(p): continue
+        if cull is not None: k = cull(p); p = dict(p, f=p["f"][k]) if k is not None else p
+        g = groups(p) if groups else "all"; m = dict(matfn(p)); ti = p["texi"]
+        if ti is not None and m.pop("usetex", True):
+            tn = f"{name}_{ti}{p.get('sfx', '')}"
+            if tn not in texs: im = cv2.imread(f"{fl.SCR}/assets/models/tex_{name}/{ti}.img", cv2.IMREAD_COLOR)[..., ::-1]; im = texfix(tn, im) if texfix else im; fl.make_tex(tn, np.ascontiguousarray(im), 0, wrap=True); texs.append(tn)
+            m["tex"] = texs.index(tn)+1
+        m.pop("usetex", None); k = repr(sorted(m.items(), key=lambda a: a[0]))
+        if k not in key: key[k] = len(mats); mats.append(m)
+        G.setdefault(g, []).append((p, key[k]))
+    objs, uv = [], []
+    for g, L in G.items():
+        V, N, F, M, nv = [], [], [], [], 0
+        for p, mi in L: V.append((p["v"]@R.T*scale+np.asarray(t)).astype(np.float32)); N.append((p["n"]@R.T).astype(np.float32)); F.append(p["f"]+nv); M.append(np.full(len(p["f"]), mi)); uv.append(p["uv"] if p["uv"] is not None else np.zeros((len(p["v"]), 2), np.float32)); nv += len(p["v"])
+        objs.append((g, np.concatenate(V), np.concatenate(N), np.concatenate(F), np.concatenate(M)))
+    return fl.Model(objs, mats, uv=np.concatenate(uv), texs=texs)
+def discovery():
+    """Orbiter with an open bay (metres; +x nose, +z out of the bay)."""
+    if "disc" in _C2: return _C2["disc"]
+    def m(p):
+        n = p["mat"]; c = np.array(p["col"], float)/255
+        if "glass" in n or "blac" in n or "win-out" in n: return fl.mat((.01, .012, .016), 0, .12)
+        if n == "shut-bay-fwd" or n == "shut-bay-aft": return fl.mat((.62, .63, .66), 0, .7, .05, 6.0)
+        if n == "belly": return fl.mat((.03, .03, .034), 0, .8, .02, 9., usetex=False) if False else dict(fl.mat((.030, .030, .034), 0, .8, .02, 9.), usetex=False)
+        if p["texi"] is not None: return fl.mat((.92, .92, .92), 0, .62)
+        if "handrail" in n: return fl.mat((.75, .52, .02), 0, .5)
+        if "OMS" in n and "back" in n or "RCS" in n: return fl.mat((.05, .05, .055), 0, .6)
+        return fl.mat(tuple(np.clip(c**2.2*1.5, .02, .85)), 0, .6)
+    def fix(n, im):
+        """1990 markings: read correctly on both sides, and no roundels (they returned to the fleet later)."""
+        import cv2; im = im.copy(); h, w = im.shape[:2]
+        if "_7" in n or "_8" in n: a, b = int(.137*w), int(.176*w); im[int(.42*h):int(.66*h), a:b] = im[int(.42*h):int(.66*h), int(.41*w):int(.41*w)+b-a]
+        if n.endswith("s"): a, b = int(.172*w), int(.408*w); im[int(.36*h):int(.70*h), a:b] = im[int(.36*h):int(.70*h), a:b][:, ::-1]
+        if n.endswith("_3"): m = np.zeros((h, w), np.uint8); cv2.ellipse(m, (int(.107*w), int(.258*h)), (int(.058*w), int(.050*h)), 0, 0, 360, 255, -1); im = cv2.inpaint(np.ascontiguousarray(im), m, 6, cv2.INPAINT_TELEA)
+        return im
+    def cull(p):
+        q = p["v"][p["f"]]
+        if p["mat"].startswith("OMS pod"): return q[..., 0].max(1) < -300
+        if p["mat"] == "cockpit side": return q[..., 0].min(1) > 380
+        if "doorlatc" in p["mat"]: return np.ptp(q[..., 0], axis=1) < 60
+        return None
+    def split(p):
+        if not p["mat"].startswith("side"): return [p]
+        y = p["v"][p["f"]][..., 1].mean(1); return [dict(p, f=p["f"][y < 0], sfx="s"), dict(p, f=p["f"][y >= 0], sfx="p")]
+    _C2["disc"] = from_pkl("shuttle_d", m, scale=.0254, texfix=fix, cull=cull, split=split); return _C2["disc"]
+def stack():
+    """Shuttle at lift-off: orbiter, tank and boosters (metres; -z is up the stack)."""
+    if "stack" in _C2: return _C2["stack"]
+    def m(p):
+        n = p["mat"]; v = p["v"]; x = np.abs(v[:, 0]).mean()
+        if n == "shuttlesrbsande6": return fl.mat((.42, .165, .055), 0, .85, .05, 1.1)
+        if n.startswith("shuttlesrbsande"): return fl.mat((.80, .80, .79), 0, .6, .02, .7)
+        if n in ("blinn6SG", "initialShadingGr", "boosters_initial", "blinn4SG"): return fl.mat((.10, .10, .11), .5, .45)
+        return fl.mat((.78, .78, .77), 0, .6, .02, 3.0, kind=5, col2=(.022, .022, .026), p0=-1.0)
+    _C2["stack"] = from_pkl("shuttle_a", m, scale=56.1/41.9); return _C2["stack"]
+def suit():
+    """Spacesuit (metres; +y head, +z back)."""
+    if "suit" in _C2: return _C2["suit"]
+    def m(p):
+        n = p["mat"].split(":")[-1]; c = np.array(p["col"], float)/255
+        if "blinn3SG" in n or "blinn1SG" in n: return fl.mat((.95, .62, .18), 1.0, .10)
+        if "blinn2SG" in n: return fl.mat((.55, .56, .58), .8, .35)
+        if p["texi"] is not None: return fl.mat((.8, .8, .8), 0, .8)
+        if c.min() > .8: return fl.mat((.80, .79, .76), 0, .92, .012, 60.0)
+        return fl.mat(tuple(np.clip(c**2.2, .02, .8)), 0, .7)
+    def cull(p):
+        """Remove the manned manoeuvring unit: Hubble's crews worked on tethers and on the robot arm."""
+        from scipy.sparse import coo_matrix; from scipy.sparse.csgraph import connected_components
+        n = p["mat"].split(":")[-1]; v, f = p["v"], p["f"]
+        if "jetpack" in n or n in ("emusuit21_lambert5SG", "emusuit21_emusuit5_lambert5SG"): return np.zeros(len(f), bool)
+        _, inv = np.unique(np.round(v, 4), axis=0, return_inverse=True); g = inv.ravel()[f]; N = g.max()+1; _, l = connected_components(coo_matrix((np.ones(len(g)*2), (np.r_[g[:, 0], g[:, 1]], np.r_[g[:, 1], g[:, 2]])), (N, N)), False); l = l[g[:, 0]]; keep = np.ones(len(f), bool)
+        for k in np.unique(l):
+            q = v[f[l == k]].reshape(-1, 3); a, b = q.min(0), q.max(0)
+            if b[2] > .63 or a[1] < .60 and a[2] > .20 or (len(q)//3 < 900 and (a[0] < -.38 or b[0] > .40) and "body" not in n) or ("blinn2" in n and (a[2] < -.18 or b[0] > .40)) or ("initial" in n and len(q) > 300) or len(q)//3 == 208: keep[l == k] = False
+        return keep
+    _C2["suit"] = from_pkl("emu", m, cull=cull); return _C2["suit"]
+_C2 = {}

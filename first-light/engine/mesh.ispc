@@ -9,7 +9,7 @@ struct World {
   float skyM[9]; float fill[3]; float pad;
   int nlobe, frame, spp, bounces; Lobe lobes[6];
 };
-struct Geo { const float * uniform V; const float * uniform N; const float * uniform P0; const int * uniform I; const int * uniform mid; const int * uniform pbase; const float * uniform xf; const Mat * uniform mats; };
+struct Geo { const float * uniform V; const float * uniform N; const float * uniform P0; const int * uniform I; const int * uniform mid; const int * uniform pbase; const float * uniform xf; const Mat * uniform mats; const float * uniform UV; const uniform Tex * uniform * uniform texs; };
 
 struct Hit { bool ok; float t; int gp; int inst; float u, v; };
 inline void trace(uniform RTCScene sc, float3 O, float3 D, float tn, float tf, Hit &h) {
@@ -55,6 +55,14 @@ static noinline void surface(const uniform Geo * uniform g, const Hit &h, float3
   float3 n = norm3(mk3(g->N[3*a]*ww+g->N[3*b]*wu+g->N[3*c]*wv, g->N[3*a+1]*ww+g->N[3*b+1]*wu+g->N[3*c+1]*wv, g->N[3*a+2]*ww+g->N[3*b+2]*wu+g->N[3*c+2]*wv));
   float3 gn = norm3(cross3(B-A, C-A)); float3 po = mk3(g->P0[3*a]*ww+g->P0[3*b]*wu+g->P0[3*c]*wv, g->P0[3*a+1]*ww+g->P0[3*b+1]*wu+g->P0[3*c+1]*wv, g->P0[3*a+2]*ww+g->P0[3*b+2]*wu+g->P0[3*c+2]*wv);
   int mi = g->mid[gp]; Mat m = g->mats[mi]; float3 col = mk3(m.col[0],m.col[1],m.col[2]); float rough = m.rough, metal = m.metal;
+  if (g->UV != NULL && any(m.pad[0] > 0)) { cif (m.pad[0] > 0) {   // image textures: footprint from the triangle's own texel density
+    float u0 = g->UV[2*a], v0 = g->UV[2*a+1], du1 = g->UV[2*b]-u0, dv1 = g->UV[2*b+1]-v0, du2 = g->UV[2*c]-u0, dv2 = g->UV[2*c+1]-v0; float tu = u0+du1*wu+du2*wv, tv = v0+dv1*wu+dv2*wv; tu -= floor(tu); tv -= floor(tv);
+    float den = sqrt(abs(du1*dv2-du2*dv1)/max(sqrt(dot3(cross3(B-A,C-A),cross3(B-A,C-A))), 1e-9f)); int ti = m.pad[0];
+    foreach_unique (k in ti) { const uniform Tex * uniform T = g->texs[k-1]; RGBA q = tex_tri(T, tu, tv, pix*h.t*den*T->w); col = mk3(q.r*m.col[0], q.g*m.col[1], q.b*m.col[2]); }
+  } }
+  if (any(m.kind == 5)) { cif (m.kind == 5) {   // orbiter skin: white blankets above, black tiles where the rest-pose normal points to the belly (-y), with a fine tile grid
+    float3 rn = norm3(cross3(mk3(g->P0[3*b]-g->P0[3*a],g->P0[3*b+1]-g->P0[3*a+1],g->P0[3*b+2]-g->P0[3*a+2]), mk3(g->P0[3*c]-g->P0[3*a],g->P0[3*c+1]-g->P0[3*a+1],g->P0[3*c+2]-g->P0[3*a+2]))); float w5 = sstep(0.35f, 0.55f, m.p0*rn.y); col = col*(1-w5) + mk3(m.col2[0],m.col2[1],m.col2[2])*w5;
+  } }
   // procedural detail in rest-pose coordinates, faded out below pixel size
   float dist = h.t; float det = sat(1.5f - pix*dist*m.freq*1.2f);
   if (any(m.bump > 0)) {
@@ -136,6 +144,9 @@ export void mesh_tile(const uniform Cam * uniform c, uniform RTCScene sc, const 
           float vis = 0; cif (w->sunI > 0 && dot3(s.Ng,S) > 0 && dot3(s.N,S) > 0) { float rr = w->sunr*sqrt(b1); float ss,cc; sincos(TWOPI*b2,&ss,&cc); vis = select(occluded(sc,Po,norm3(S+T0*(rr*cc)+B0*(rr*ss)),1e-3f,1e4f),0.f,1.f); }
           float3 o = sunlit(w,s,V,vis) + s.em;
           float u1 = c5 + ii*0.5497005f, u2 = c6 + ii*0.8812715f; u1 -= floor(u1); u2 -= floor(u2);
+          if (w->bounces == 0) { // cheap light: sky seen along the normal and the mirror direction, no extra rays
+            float3 L1 = env(w,sky,earth,s.N,1.2f); float3 rd0 = d - s.N*(2*dot3(d,s.N)); float3 L2 = env(w,sky,earth,rd0,max(s.rough,0.15f)); float3 kd = s.col*(1-s.metal); o = o + mk3(kd.x*L1.x+s.F0.x*L2.x, kd.y*L1.y+s.F0.y*L2.y, kd.z*L1.z+s.F0.z*L2.z);
+          } else {
           // diffuse bounce
           cif (s.metal < 0.99f) {
             float3 T1,B1; basis(s.N,T1,B1); float r = sqrt(u1); float ss,cc; sincos(TWOPI*u2,&ss,&cc); float3 wd = norm3(T1*(r*cc)+B1*(r*ss)+s.N*sqrt(max(1-u1,0.f))); Hit h2; trace(sc,Po,wd,1e-3f,1e4f,h2); float3 L;
@@ -147,6 +158,7 @@ export void mesh_tile(const uniform Cam * uniform c, uniform RTCScene sc, const 
             float3 rd = d - H*(2*dot3(d,H)); float nr = dot3(rd,s.Ng); rd = sel3(nr < 0.01f, norm3(rd + s.Ng*(0.02f-nr)), rd); float fr = pow(1-sat(dot3(V,H)),5.f)*(1-0.7f*s.rough); float3 F = s.F0 + (mk3(1,1,1)-s.F0)*fr;
             Hit h2; trace(sc,Po,rd,1e-3f,1e4f,h2); float3 L; cif (h2.ok) L = shade2(sc,g,w,sky,earth,h2,Po,rd,pix+s.rough*0.2f); else L = env(w,sky,earth,rd,a*0.6f);
             L = tame(L, 0.16f); o = o + mk3(F.x*L.x,F.y*L.y,F.z*L.z); }
+          }
           o = mk3(min(o.x,16.f),min(o.y,16.f),min(o.z,16.f)); sum = sum + o*inv;
         }
       }

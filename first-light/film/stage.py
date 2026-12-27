@@ -62,12 +62,13 @@ class Nebula:
         i = np.flatnonzero((~k) & (fade > 0)); i = i[np.argsort(-d[i])]; n = P[i]/d[i, None]; ex = s.ex[i]-n*(s.ex[i]*n).sum(1, keepdims=True); ex /= np.linalg.norm(ex, axis=1, keepdims=True); ey = np.cross(ex, n); h = (s.size[i]*s.k[i]*s.r[i]*grow)[:, None]
         a = np.zeros(len(i), fl.SPR); a["c"] = P[i]; a["ex"] = ex*h; a["ey"] = ey*h; a["uv"] = s.rect[i]; a["rgb"] = (fade[i]*gain*pgain)[:, None]*np.array(tint); fr.sprites(cam, a, s.at); return fr
 # ---- Earth ----
-REGIONS = {"reg_gulf": (-98.24, 13.6, -67.52, 39.2), "reg_aden": (35.0, -2.0, 65.72, 23.6), "reg_guiana": (-64.0, -6.24, -43.52, 14.24), "nreg_gulf": (-104.0, 8.0, -65.68, 43.0)}
+REGIONS = {"reg_gulf": (-98.24, 13.6, -67.52, 39.2), "reg_aden": (35.0, -2.0, 65.72, 23.6), "reg_guiana": (-64.0, -6.24, -43.52, 14.24), "nreg_gulf": (-104.0, 8.0, -65.68, 43.0), "reg_cape": (-81.9, 27.4, -79.65, 29.65)}
 def geo(lon, lat, alt=0.0): lo, la = lon*D2R, lat*D2R; return (RE+alt)*np.array([math.cos(la)*math.cos(lo), math.cos(la)*math.sin(lo), math.sin(la)])
 def enu(lon, lat):
     lo, la = lon*D2R, lat*D2R; e = np.array([-math.sin(lo), math.cos(lo), 0]); u = np.array([math.cos(la)*math.cos(lo), math.cos(la)*math.sin(lo), math.sin(la)]); return e, np.cross(u, e), u
-def earth(fr, cam, C, M, sun, day="day_apr", region=None, night=0.0, sunI=3.4, expo=1.0, airglow=0.0, glint=1.0, mie=1.0, moon=(0, 0, 1), moonI=0.0, steps=20, nreg=None, cloud=None, cloudk=1.0):
+def earth(fr, cam, C, M, sun, day="day_apr", region=None, night=0.0, sunI=3.4, expo=1.0, airglow=0.0, glint=1.0, mie=1.0, moon=(0, 0, 1), moonI=0.0, steps=20, nreg=None, cloud=None, cloudk=1.0, region2=None):
     """C: Earth centre relative to the camera (km). M: rotation world -> Earth-fixed."""
     E = fl.Earth(); E.C[:] = C; E.M[:] = np.asarray(M, float).ravel(); E.sun[:] = norm(sun); E.sunI = sunI; E.expo = expo; E.night = night; E.airglow = airglow; E.glint = glint; E.mie = mie; E.moon[:] = norm(moon); E.moonI = moonI; E.steps = steps; E.has_night = int(night > 0); rg = region or nreg; E.has_region = 1 if region else 2 if nreg else 0; E.has_cloud = int(cloud is not None); E.cloudk = cloudk
     if rg: E.lon0, E.lat0, E.lon1, E.lat1 = [x*D2R for x in REGIONS[rg]]
+    if region2: E.has_region = 3; E.has_night = 0; E.r2[:] = [x*D2R for x in REGIONS[region2]]; return fr.earth(cam, E, fl.tex(day), fl.tex(rg), fl.tex(cloud) if cloud else None, fl.tex(region2))
     return fr.earth(cam, E, fl.tex(day), fl.tex(rg) if rg else None, fl.tex(cloud) if cloud else None, fl.tex("night") if night > 0 else None)

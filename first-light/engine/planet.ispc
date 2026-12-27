@@ -10,6 +10,7 @@ struct Earth {
   float moon[3]; float moonI;
   int steps, has_night, has_cloud, has_region;
   float cloud_rot, bump; float pad1[2];
+  float r2[4];   // lon0, lat0, lon1, lat1 of a second, wider region (has_region == 3; its texture travels in the night slot)
 };
 #define RG 6371.f
 #define RT 6471.f
@@ -53,7 +54,7 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
         float mu = max(-dot3(N,d), 0.02f); float foot = pix*t1/RG;             // radians on the ground
         float aniso = foot/sqrt(mu);                                       // compromise between blur and shimmer
         float rin = 0; RGBA s = {0,0,0,0};
-        if (E->has_region == 1) {
+        if (E->has_region == 1 || E->has_region == 3) {
           float ru = (lon - E->lon0)/(E->lon1 - E->lon0), rv = (E->lat1 - lat)/(E->lat1 - E->lat0);
           rin = sstep(0.f, 0.03f, ru)*sstep(0.f, 0.03f, 1-ru)*sstep(0.f, 0.03f, rv)*sstep(0.f, 0.03f, 1-rv);
           cif (rin > 0) s = tex_tri(region, ru, rv, aniso*region->w/(E->lon1 - E->lon0));
@@ -61,6 +62,7 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
         float uu = lon/TWOPI + 0.5f, vv = 0.5f - lat/PI; float cl = 0;
         cif (rin < 1) {
           RGBA g = tex_tri(day, uu, vv, aniso*day->w/TWOPI);
+          if (E->has_region == 3) { float ru = (lon - E->r2[0])/(E->r2[2] - E->r2[0]), rv = (E->r2[3] - lat)/(E->r2[3] - E->r2[1]); float rk = sstep(0.f, 0.04f, ru)*sstep(0.f, 0.04f, 1-ru)*sstep(0.f, 0.04f, rv)*sstep(0.f, 0.04f, 1-rv); cif (rk > 0) { RGBA h = tex_tri(nite, ru, rv, aniso*nite->w/(E->r2[2] - E->r2[0])); g.r += (h.r-g.r)*rk; g.g += (h.g-g.g)*rk; g.b += (h.b-g.b)*rk; } }
           if (E->has_cloud) { float cu = uu + E->cloud_rot; cu -= floor(cu); RGBA k = tex_tri(cloud, cu, vv, aniso*cloud->w/TWOPI); cl = sat(k.r*E->cloudk);
              // cheap cloud shadow
              g.r = g.r*(1-cl) + cl*0.88f; g.g = g.g*(1-cl) + cl*0.90f; g.b = g.b*(1-cl) + cl*0.93f; }
@@ -97,8 +99,8 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
           float dr = rr*dt, dm = rm*dt, dz = rz*dt; odr += dr*0.5f; odm += dm*0.5f; odz += dz*0.5f;
           float tr,tg,tb; sun_trans(h, cs, E->mie, tr,tg,tb);
           float vr = exp(-(BR[0]*odr + 4.4e-3f*odm + BO[0]*odz)), vg = exp(-(BR[1]*odr + 4.4e-3f*odm + BO[1]*odz)), vb = exp(-(BR[2]*odr + 4.4e-3f*odm + BO[2]*odz));
-          float mi = 4.0e-3f*dm*pmm;
-          ir += tr*vr*(BR[0]*dr*pr + mi); ig += tg*vg*(BR[1]*dr*pr + mi); ib += tb*vb*(BR[2]*dr*pr + mi);
+          float mi = 4.0e-3f*dm*pmm; float ms = 0.060f*sstep(-0.10f, 0.45f, cs), mm = 4.0e-3f*dm*ms*0.8f;   // light scattered more than once keeps its blue: whitens the daylight horizon
+          ir += tr*vr*(BR[0]*dr*pr + mi) + vr*(BR[0]*dr*ms*0.62f + mm*0.70f); ig += tg*vg*(BR[1]*dr*pr + mi) + vg*(BR[1]*dr*ms*0.88f + mm*0.90f); ib += tb*vb*(BR[2]*dr*pr + mi) + vb*(BR[2]*dr*ms*1.25f + mm*1.15f);
           odr += dr*0.5f; odm += dm*0.5f; odz += dz*0.5f;
         }
         // cheap multiple-scattering lift
