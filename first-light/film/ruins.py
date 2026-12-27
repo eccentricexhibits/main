@@ -128,5 +128,5 @@ def mats(then):
             "turf": fl.mat((.080, .095, .045), 0, .9), "lawn": fl.mat((.058, .070, .036), 0, .95), "bush": fl.mat((.055, .075, .035), 0, .85), "t1": fl.mat((.024, .032, .018), 0, .9), "t2": fl.mat((.030, .036, .030), 0, .95), "t3": fl.mat((.048, .055, .060), 0, .95)}
 _M = {}
 def model(then):
-    if then not in _M: _M.clear(); M = forest(observatory(then)); q = mats(then); n = list(q); _M[then] = fl.Model(M.objs(n), [q[k] for k in n])
+    if then not in _M: _M.clear(); M = forest(observatory(then)); q = mats(then); n = list(q); _M[then] = m = fl.Model(M.objs(n), [q[k] for k in n]); m.glow = m.mats[n.index("glow")]
     return _M[then]
