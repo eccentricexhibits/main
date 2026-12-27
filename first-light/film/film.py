@@ -95,14 +95,18 @@ def encoder(f, path):
 def segment(f, k, path):
     n0, n1 = int(round(k*SEG*f.fps)), int(round(min((k+1)*SEG, DUR)*f.fps)); tmp = path+".part"; p = encoder(f, tmp); Q = queue.Queue(3); bad = -fl.L.fl_nbad()
     def pump():
-        while True:
-            b = Q.get()
-            if b is None: break
-            p.stdin.write(b.tobytes() if not b.flags.c_contiguous else memoryview(b))
-        p.stdin.close()
+        try:
+            while (b := Q.get()) is not None: p.stdin.write(b.tobytes() if not b.flags.c_contiguous else memoryview(b))
+            p.stdin.close()
+        except OSError:                                                                # the encoder is gone: keep emptying the queue, so that the loop below can go on and notice it
+            while Q.get() is not None: pass
     th = threading.Thread(target=pump); th.start()
-    for n in range(n0, n1): A = compose(f, n/f.fps); Q.put(fl.to_yuv10(A, grading(f, n)))
-    Q.put(None); th.join(); assert p.wait() == 0, "encoder failed"; os.replace(tmp, path); return n1-n0, bad+fl.L.fl_nbad()
+    for n in range(n0, n1):
+        if p.poll() is not None: break
+        A = compose(f, n/f.fps); Q.put(fl.to_yuv10(A, grading(f, n)))
+    Q.put(None); th.join()
+    if p.wait() != 0: sys.exit(f"the encoder stopped at frame {n} of piece {k} (code {p.returncode}); is there enough memory?")
+    os.replace(tmp, path); return n1-n0, bad+fl.L.fl_nbad()
 def claim(path):
     """Reserve a piece for this worker. A reservation left by a worker that no longer runs is taken over."""
     l = path+".lock"

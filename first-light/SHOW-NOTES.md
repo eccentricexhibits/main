@@ -38,7 +38,7 @@ The film is computer animation built on real data and real pictures. Where somet
 | 0:20 | The Moon | NASA lunar maps and terrain | The Sun's glare is artwork |
 | 0:30 | Flight to Andromeda | Measured star distances; Local Group Survey photograph | Edges missing from the photograph were filled in and foreground stars removed |
 | 0:50 | Earth at night; Nancy Grace Roman | NASA city lights; a NASA photograph | The photograph has a soft edge and a little more contrast. Nothing in it was changed |
-| 1:40 | Launch of Discovery | NASA Shuttle model; satellite photographs of Cape Canaveral from 2023 | The coast is shown as it looks today |
+| 1:40 | Launch of Discovery | NASA Shuttle model; satellite photographs of Cape Canaveral from 2023 | The coast is shown as it looks today. The climb runs up to eight times faster than life, and beside the Shuttle the smoke streams back more slowly than it really did |
 | 2:09 | Hubble released | NASA Hubble model; satellite pictures of the Earth | The model carries the rigid solar panels fitted later. In 1990 they were flexible. The clouds are those of a day in April 2020 |
 | 2:48 | The faulty mirror | Correct optics | The error in the mirror's shape is greatly exaggerated, as the caption says |
 | 2:59 | The repair | NASA models; satellite pictures of the Earth | The clouds are those of a day in December 2021 |
