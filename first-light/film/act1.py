@@ -1,6 +1,7 @@
 """Act One: the sky from the ground, the Moon and the Sun, the flight to Andromeda, orbit, Nancy Grace Roman, the title."""
 from craft import *
 from typo import Type
+import ruins
 UP = np.array([0, 0, 1.0])
 _T = {}
 def cap():
@@ -35,12 +36,6 @@ def local(lst, lat): u = radec(lst, lat); n = norm(UP-(UP@u)*u); return np.stack
 def lathe_at(c, prof, seg=24): return xf(lathe(prof, seg), np.eye(3), c)
 def sphere(c, r, seg=20): return lathe_at(c, [(max(r*math.sin(t), 1e-4), -r*math.cos(t)) for t in np.linspace(0, math.pi, 12)], seg)
 FIRES = np.array([(-4.6, 12.2, 9.02), (4.6, 12.2, 9.02), (0, 6.3, 9.9), (.02, 3.25, 16.95)])      # two fire bowls, and the light in the doorway and in the turret
-class Site:
-    def __init__(s): import ruins; s.M = ruins.model(); s.names = s.M.names; s.g = s.M.mats[list(ruins.MATS).index("glow")]
-    def lit(s, on): s.g.emis = .30 if on else 0.; s.g.col[:] = (1., .42, .12) if on else (.010, .010, .010); return s      # fires within, or a dark, empty ruin
-def site():
-    if "site" not in _T: _T["site"] = Site()
-    return _T["site"]
 SKYTINT = (.92, .98, 1.12); LAT = 20.68
 def hglow():
     """Night air near the horizon: faint blue-green airglow and a breath of warm haze, as a function of height."""
@@ -57,8 +52,8 @@ def ground(fr, f, u):
     """u: seconds. One star, then thousands, above a stone observatory."""
     lst = 268+u*.10; Q = local(lst, LAT); az = {"wide": 183.5, "imax": 183., "dome": 187.}[f.name]+2.0*u/22; alt = {"wide": 15.0, "imax": 14.0, "dome": 20.}[f.name]+u*{"wide": .16, "imax": .16, "dome": 0.}[f.name]; d = lambda A, h: Q@np.array([math.sin(A*D2R)*math.cos(h*D2R), math.cos(A*D2R)*math.cos(h*D2R), math.sin(h*D2R)])
     look = d(az, alt); cam = rig(f, look, Q[:, 2], tilt={"dome": 20.}); b = fl.smooth(5.5, 14.0, u); vf = -1.2+fl.smooth(2.6, 13.5, u)**1.4*11.5; g0 = fl.smooth(3.5, 11.0, u); milkyway(fr, cam, 5.4*b, sat=1.15, floor=.004, tint=SKYTINT); stars(fr, cam, 1.0*fl.smooth(1.5, 5, u), vfade=vf, twinkle=.16, t=u); fr.sky(in_frame(cam, Q), hglow(), gain=.030*g0)
-    S = site().lit(True); eye = np.array([-6.0+.10*u, 92-.55*u, 1.8+.02*u]) if not f.dome else np.array([-6.5+.06*u, 27-.12*u, 7.75+.012*u]); S.M.pose(Q, -(Q@eye)); m = d(296, 33); fl_ = [1+.10*math.sin(9.1*u+2.1*i)+.08*math.sin(14.7*u+i)+.05*math.sin(23.3*u+3*i) for i in range(4)]; P = (FIRES-eye)@Q.T; g1 = fl.smooth(4.5, 10., u); lamps = [(P[i], (.22, .22, .45, .12)[i], np.array([1., .43, .14])*(15., 15., 9., .75)[i]*g1*fl_[i]) for i in range(4)]
-    w = fl.world(m, sunI=.20*g0, sunc=(.74, .88, 1.20), sunr=.02, spp=4, fill=(.0048*g0, .0062*g0, .0092*g0), skyk=2.2*b, bounces=0, frame=0, lamps=lamps); S.M.draw(fr, cam, w, fl.tex("milkyway"), None)
+    S = ruins.model(True); eye = np.array([-6.0+.10*u, 92-.55*u, 1.8+.02*u]) if not f.dome else np.array([-6.5+.06*u, 27-.12*u, 7.75+.012*u]); S.pose(Q, -(Q@eye)); m = d(296, 33); fl_ = [1+.10*math.sin(9.1*u+2.1*i)+.08*math.sin(14.7*u+i)+.05*math.sin(23.3*u+3*i) for i in range(4)]; P = (FIRES-eye)@Q.T; g1 = fl.smooth(4.5, 10., u); lamps = [(P[i], (.22, .22, .45, .12)[i], np.array([1., .43, .14])*(15., 15., 9., .75)[i]*g1*fl_[i]) for i in range(4)]
+    w = fl.world(m, sunI=.20*g0, sunc=(.74, .88, 1.20), sunr=.02, spp=4, fill=(.0048*g0, .0062*g0, .0092*g0), skyk=2.2*b, bounces=0, frame=0, lamps=lamps); S.draw(fr, cam, w, fl.tex("milkyway"), None)
     for i in range(2):   # flames
         c = P[i]; D = np.linalg.norm(c); x = norm(np.cross(c, Q[:, 2])); z = Q[:, 2]; k = g1*fl_[i]; q = np.concatenate([quad_(c+z*(.10+.05*j), x*(.34-.09*j), z*(.55-.10*j)*(1+.12*math.sin(17*u+j+i)), (.5, .5, 1, 1), np.array([1., .40+.12*j, .10+.09*j])*1.5*k) for j in range(3)]+[quad_(c, x*4.2, z*4.2, (0, 0, .5, .5), np.array([1., .42, .13])*.085*k)]); fr.sprites(cam, q, fl.tex("fx"))
     fr.bloom(.08); return dict(expo=1.12)

@@ -24,7 +24,7 @@ The film is computer animation built on real data and real pictures. Where somet
 
 | Time | Scene | Built from | Liberties taken |
 |---|---|---|---|
-| 0:00 | El Caracol, Chichén Itzá | Real star positions from ESA's Gaia and NASA's sky maps | The building is my own model, with imagined fires. Whether it was truly an observatory is still debated, so the narration says only that Maya astronomers watched this sky and followed Venus |
+| 0:00 | El Caracol, Chichén Itzá | Real star positions from ESA's Gaia and NASA's sky maps | The building is my own model, shown whole. Its turret and roof, the fires, the two figures and the trees are imagined. Whether it was truly an observatory is still debated, so the narration says only that Maya astronomers watched this sky and followed Venus |
 | 0:20 | The Moon | NASA lunar maps and terrain | The Sun's glare is artwork |
 | 0:30 | Flight to Andromeda | Measured star distances; Local Group Survey photograph | Edges missing from the photograph were filled in and foreground stars removed |
 | 0:50 | Earth at night | NASA city lights | |
@@ -47,6 +47,7 @@ The film is computer animation built on real data and real pictures. Where somet
 | 8:29 | MoM-z14 | Webb pictures of the COSMOS field | Nearer galaxies were added from the Hubble deep field |
 | 8:54 | The Roman telescope | NASA model | Surface colours are my own estimate |
 | 9:01 | Colliding neutron stars | | Artwork |
+| 9:18 | The same place today | Real star positions | The ruin is my own model. The moving light stands for Hubble, which does pass over Yucatán; its path here is drawn freely |
 | 9:26 | Credits | Roman's own picture of the Carina Nebula, released in December 2026 | |
 
 The portrait of Nancy Grace Roman is a NASA photograph, unaltered apart from the soft edge and the dissolve.

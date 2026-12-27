@@ -1,4 +1,4 @@
-"""El Caracol, the stone observatory at Chichen Itza: terraces, stairs and tower, the low forest around them, and two people looking up. Metres; +y is towards the viewer (north), z up."""
+"""El Caracol, the stone observatory at Chichen Itza, twice: as it stood about AD 906, and as the ruin of today. Terraces, stairs and tower, the low forest around them, and two people looking up. Metres; +y is towards the viewer (north), z up."""
 import math, numpy as np
 from craft import Mesh, box, lathe, grid, rod, xf, rotm, join
 import fl
@@ -24,20 +24,20 @@ def row(rs, x0, x1, lo, hi):
     L = []; t = 0
     while t < x1-x0: L.append(rs.uniform(lo, hi)); t += L[-1]
     L = np.array(L)*(x1-x0)/t; return x0+np.cumsum(L)-L/2, L
-def stairs(rs, add, mat, P, n, y0, z0, w, rise, run, depth):
+def stairs(rs, add, mat, P, n, y0, z0, w, rise, run, depth, loose=1.):
     """Steps of separate, slightly displaced stones. y0: front of the lowest step; it climbs towards -y."""
     T, S, A = [], [], []
     for k in range(n):
-        c, L = row(rs, -w, w, .55, 1.5); m = len(c); T.append(np.stack([c, y0-run*k-depth/2+rs.uniform(-.028, .028, m), z0+rise*(k+.5)+rs.uniform(-.020, .014, m)], 1)); S.append(np.stack([L-.012, np.full(m, depth), np.full(m, rise+.012)], 1)); A.append(np.stack([rs.normal(0, .012, m), rs.normal(0, .010, m), rs.normal(0, .014, m)], 1))
+        c, L = row(rs, -w, w, .55, 1.5); m = len(c); T.append(np.stack([c, y0-run*k-depth/2+loose*rs.uniform(-.028, .028, m), z0+rise*(k+.5)+loose*rs.uniform(-.020, .014, m)], 1)); S.append(np.stack([L-.012, np.full(m, depth), np.full(m, rise+.012)], 1)); A.append(loose*np.stack([rs.normal(0, .012, m), rs.normal(0, .010, m), rs.normal(0, .014, m)], 1))
     add(mat, many(P, np.concatenate(T), np.concatenate(S), euler(np.concatenate(A))))
     for k in range(n): add(mat, box((0, y0-run*k-depth/2-.06, z0+rise*(k+.5)-.03), (2*w-.04, depth-.06, rise)))      # solid behind the stones
-def coping(rs, hx, hy, z, gap=.09, skip=None, sides=range(4)):
+def coping(rs, hx, hy, z, skip=None, sides=range(4), loose=1.):
     """Loose edge stones around the top of a terrace."""
     T, S, A = [], [], []
     for side in sides:
-        h, o = ((hx, hy), (hy, hx))[side % 2]; c, L = row(rs, -h, h, .45, 1.15); m = len(c); keep = rs.rand(m) > gap; d = rs.uniform(.42, .72, m); u = np.full(m, float(o))-d/2+rs.normal(.02, .035, m); q = np.stack([c, u, z-.10+rs.uniform(-.05, .055, m)], 1); th = side*pi/2; Rz = rotm(UP, th); q = q@Rz.T
+        h, o = ((hx, hy), (hy, hx))[side % 2]; c, L = row(rs, -h, h, .45, 1.15); m = len(c); keep = rs.rand(m) > .09*(loose > .5); d = rs.uniform(.42, .72, m); u = np.full(m, float(o))-d/2+loose*rs.normal(.02, .035, m)+.02*(1-loose); q = np.stack([c, u, z-.10+loose*rs.uniform(-.05, .055, m)], 1); th = side*pi/2; Rz = rotm(UP, th); q = q@Rz.T
         if skip is not None: keep &= ~skip(q)
-        T.append(q[keep]); S.append(np.stack([L-.02, d, rs.uniform(.20, .34, m)], 1)[keep]); A.append((rs.normal(0, .028, (m, 3))+[0, 0, th])[keep])
+        T.append(q[keep]); S.append(np.stack([L-.02, d, rs.uniform(.20, .34, m)], 1)[keep]); A.append((loose*rs.normal(0, .028, (m, 3))+[0, 0, th])[keep])
     return np.concatenate(T), np.concatenate(S), euler(np.concatenate(A))
 def tufts(rs, C, blades=9, h=(.16, .46), w=.022):
     """Grass: each blade is one thin leaning triangle."""
@@ -82,27 +82,33 @@ def figure(h, face, point=None):
     sh = np.array([.195, -.02, 1.335]); q = None if point is None else mir*(Rz.T@unit(np.array(point, float))); el, hd = ((.33, .09, 1.12), (.40, .30, 1.20)) if q is None else (sh+q*.28-UP*.02, sh+q*.56); out += [rod(sh, el, .046, 10), rod(el, hd, .036, 10)]; ball(sh, (.062, .062, .062)); ball(el, (.045, .045, .045)); ball(hd, (.036, .042, .040)); sl = sh*[-1, 1, 1]; e2, h2 = np.array([-.265, .015, 1.08]), np.array([-.215, .13, .86]); out += [rod(sl, e2, .046, 10), rod(e2, h2, .036, 10)]; ball(sl, (.062, .062, .062)); ball(e2, (.045, .045, .045)); ball(h2, (.034, .036, .044))
     if point is None: out.append(rod((.40, .30, 0), (.40, .30, 1.98), .016, 8)); ball((.40, .30, 2.0), (.034, .034, .05))
     v, n, f = join(*out); f = f if point is None else f[:, ::-1]; return (v*mir*h/1.70)@Rz.T, (n*mir)@Rz.T, f
-def observatory():
-    M = Mesh(); rs = np.random.RandomState(8); st = "stone"; add = lambda m, g: M.add("site", m, g); near = lambda q: (np.abs(q[:, 0]+6.5) < 2.2) & (np.abs(q[:, 1]-26) < 4.5); B = [worn(rs) for _ in range(5)]
+def observatory(then):
+    """then: whole, swept and in use. Otherwise: broken, overgrown and empty."""
+    loose = .22 if then else 1.; M = Mesh(); rs = np.random.RandomState(8); st = "stone"; add = lambda m, g: M.add("site", m, g); near = lambda q: (np.abs(q[:, 0]+6.5) < 2.2) & (np.abs(q[:, 1]-26) < 4.5); B = [worn(rs, .05 if then else .10) for _ in range(5)]
     def scatter(m, T, S, R): k = rs.randint(0, len(B), len(T)); [add(m, many(B[i], T[k == i], S[k == i], R[k == i])) for i in range(len(B)) if (k == i).any()]
     front = lambda q: (np.abs(q[:, 0]) < 7.9) & (q[:, 1] > 26)
-    for k in range(5): q = 1-.028*k; add(st, box((0, 0, .6+1.2*k), (52*q, 64*q, 1.2))); scatter(st, *coping(rs, 26*q, 32*q, 1.2*(k+1), skip=lambda p: front(p) | near(p), sides=range(4) if k == 4 else (0,)))      # great stepped platform
-    stairs(rs, add, "stair", B[0], 18, 38.4, 0, 6.5, .33, .33, .80)                                       # stair towards the viewer, between sloping balustrades
+    for k in range(5): q = 1-.028*k; add(st, box((0, 0, .6+1.2*k), (52*q, 64*q, 1.2))); scatter(st, *coping(rs, 26*q, 32*q, 1.2*(k+1), skip=lambda p: front(p) | near(p), sides=range(4) if k == 4 else (0,), loose=loose))      # great stepped platform
+    stairs(rs, add, "stair", B[0], 18, 38.4, 0, 6.5, .33, .33, .80, loose)                                       # stair towards the viewer, between sloping balustrades
     for s in (-1, 1):
         y = np.array([38.95, 38.95, 32.35, 28.0, 28.0]); z = np.array([-.2, .42, 6.32, 6.32, -.2]); x0, x1 = s*7.15-.60, s*7.15+.60
         for i in range(4): p = np.array([[[x0, y[i], z[i]], [x0, y[i+1], z[i+1]]], [[x1, y[i], z[i]], [x1, y[i+1], z[i+1]]]]); add(st, grid(p, np.broadcast_to(unit(np.array([0, z[i+1]-z[i], y[i]-y[i+1]])), p.shape)))
         for x, sg in ((x0, -1), (x1, 1)): V = np.stack([np.full(5, x), y, z], 1); add(st, (V, np.tile([sg, 0, 0.], (5, 1)), np.array([[0, 1, 2], [0, 2, 3], [0, 3, 4]])))
-    add(st, box((0, 0, 6.6), (24, 26, 1.2))); add(st, box((0, 0, 7.6), (22.6, 24.4, .9))); mid = lambda q: (np.abs(q[:, 0]) < 3.6) & (q[:, 1] > 10); scatter(st, *coping(rs, 12, 13, 7.2, skip=mid)); scatter(st, *coping(rs, 11.3, 12.2, 8.05, skip=lambda q: mid(q) | ((q[:, 0] < -8) & (q[:, 1] > 9.5)))); stairs(rs, add, "stair2", B[1], 8, 15.75, 6.02, 3.25, .24, .34, .70)
+    add(st, box((0, 0, 6.6), (24, 26, 1.2))); add(st, box((0, 0, 7.6), (22.6, 24.4, .9))); mid = lambda q: (np.abs(q[:, 0]) < 3.6) & (q[:, 1] > 10); scatter(st, *coping(rs, 12, 13, 7.2, skip=mid, loose=loose)); scatter(st, *coping(rs, 11.3, 12.2, 8.05, skip=lambda q: mid(q) | ((q[:, 0] < -8) & (q[:, 1] > 9.5)), loose=loose)); stairs(rs, add, "stair2", B[1], 8, 15.75, 6.02, 3.25, .24, .34, .70, loose)
     z = 8.05; prof = [(5.75, z), (5.75, z+.35), (5.45, z+.4), (5.45, z+3.3), (5.95, z+3.45), (6.05, z+3.75), (5.75, z+3.9), (5.75, z+4.15), (6.05, z+4.3), (5.95, z+4.6), (5.5, z+4.7), (5.35, z+7.1), (5.7, z+7.2), (5.7, z+7.5), (5.2, z+7.6), (3.0, z+7.6)]; add("tower", lathe(prof, 240))
-    n = 46; e = np.linspace(0, 2*pi, n+1)+np.r_[0, rs.uniform(-.03, .03, n-1), 0]; c = (e[1:]+e[:-1])/2; top = 3.4-1.9*np.clip(np.cos(c-1.9), -.2, 1)-.5*np.abs(np.sin(3.1*c+.4)); top = np.maximum(np.round((top-.42*rs.rand(n))/.30)*.30+rs.uniform(-.03, .03, n), .3); r = 2.75; a = np.repeat(e, 2)[1:-1]; tp = np.repeat(top, 2)      # turret, broken along its courses
-    a = np.r_[a, a[0]+2*pi]; tp = np.r_[tp, tp[0]]
-    for rr, sg in ((r, 1), (r-.8, -1)): P = np.stack([np.stack([rr*np.cos(a), rr*np.sin(a), 0*a+z+7.6], -1), np.stack([rr*np.cos(a), rr*np.sin(a), z+7.6+tp], -1)]); N = np.stack([np.stack([np.cos(a), np.sin(a), 0*a], -1)]*2)*sg; add("tower", grid(P, N))
-    P = np.stack([np.stack([r*np.cos(a), r*np.sin(a), z+7.6+tp], -1), np.stack([(r-.8)*np.cos(a), (r-.8)*np.sin(a), z+7.6+tp], -1)]); add("tower", grid(P, np.broadcast_to([0, 0, 1.], P.shape)))
-    k = 26; t = rs.rand(k)*2*pi; q = rs.uniform(3.1, 5.2, k); scatter("tower", np.stack([q*np.cos(t), q*np.sin(t), np.full(k, z+7.72)], 1), rs.uniform(.22, .55, (k, 3)), euler(rs.normal(0, .5, (k, 3))+[0, 0, 1]))      # fallen blocks on its roof
+    if then:      # turret with its cornice and flat roof
+        add("tower", lathe([(2.75, z+7.55), (2.75, z+9.95), (2.98, z+10.08), (3.04, z+10.36), (2.80, z+10.50), (2.75, z+10.55), (2.72, z+11.35), (2.96, z+11.46), (2.96, z+11.74), (2.60, z+11.80), (.01, z+11.86)], 160)); [add("tower", box((sx*.37, 2.76, z+9.0), (.24, .26, .80))) for sx in (-1, 1)]; add("tower", box((0, 2.78, z+9.46), (1.0, .28, .22)))
+    else:
+        n = 46; e = np.linspace(0, 2*pi, n+1)+np.r_[0, rs.uniform(-.03, .03, n-1), 0]; c = (e[1:]+e[:-1])/2; top = 3.4-1.9*np.clip(np.cos(c-1.9), -.2, 1)-.5*np.abs(np.sin(3.1*c+.4)); top = np.maximum(np.round((top-.42*rs.rand(n))/.30)*.30+rs.uniform(-.03, .03, n), .3); r = 2.75; a = np.repeat(e, 2)[1:-1]; tp = np.repeat(top, 2)      # turret, broken along its courses
+        a = np.r_[a, a[0]+2*pi]; tp = np.r_[tp, tp[0]]
+        for rr, sg in ((r, 1), (r-.8, -1)): P = np.stack([np.stack([rr*np.cos(a), rr*np.sin(a), 0*a+z+7.6], -1), np.stack([rr*np.cos(a), rr*np.sin(a), z+7.6+tp], -1)]); N = np.stack([np.stack([np.cos(a), np.sin(a), 0*a], -1)]*2)*sg; add("tower", grid(P, N))
+        P = np.stack([np.stack([r*np.cos(a), r*np.sin(a), z+7.6+tp], -1), np.stack([(r-.8)*np.cos(a), (r-.8)*np.sin(a), z+7.6+tp], -1)]); add("tower", grid(P, np.broadcast_to([0, 0, 1.], P.shape)))
+        k = 26; t = rs.rand(k)*2*pi; q = rs.uniform(3.1, 5.2, k); scatter("tower", np.stack([q*np.cos(t), q*np.sin(t), np.full(k, z+7.72)], 1), rs.uniform(.22, .55, (k, 3)), euler(rs.normal(0, .5, (k, 3))+[0, 0, 1]))      # fallen blocks on its roof
     for t in (90, 0, 180, 270): A = rotm(UP, (t-90)*D2R); add("glow" if t == 90 else "dark", xf(box((0, 5.42, z+1.35), (1.25, .30, 2.3)), A)); [add("tower", xf(box((sx*.80, 5.60, z+1.35), (.34, .34, 2.5)), A)) for sx in (-1, 1)]; add("tower", xf(box((0, 5.62, z+2.62), (1.9, .34, .28)), A))
-    add("glow", xf(box((0, 2.70, z+9.0), (.50, .3, .62)), rotm(UP, -.12)))
-    for x, y, h, face, point in ((-8.7, 11.2, 1.68, pi+.35, (.66, -.30, .70)), (-9.85, 10.8, 1.62, pi+.15, None)): v, m, f = figure(h, face, point); M.add("people", "robe", (v+[x, y, z], m, f))
-    for sx in (-1, 1): v, m, f = lathe([(.0, 0), (.34, 0), (.30, .5), (.46, .82), (.42, .86), (.0, .80)], 48); add("tower", (v+[sx*4.6, 12.2, 8.05], m, f))      # fire bowls
+    add("glow", box((0, 2.70, z+9.0), (.50, .3, .70)) if then else xf(box((0, 2.70, z+9.0), (.50, .3, .62)), rotm(UP, -.12)))
+    for x, y, h, face, point in () if not then else ((-8.7, 11.2, 1.68, pi+.35, (.66, -.30, .70)), (-9.85, 10.8, 1.62, pi+.15, None)): v, m, f = figure(h, face, point); M.add("people", "robe", (v+[x, y, z], m, f))
+    for sx in (-1, 1) if then else (): v, m, f = lathe([(.0, 0), (.34, 0), (.30, .5), (.46, .82), (.42, .86), (.0, .80)], 48); add("tower", (v+[sx*4.6, 12.2, 8.05], m, f))      # fire bowls
+    add("ground", grid(np.stack([np.stack([np.array([-1, 1.])*900, np.full(2, s*900.), np.zeros(2)], -1) for s in (-1, 1)]), np.broadcast_to([0, 0, 1.], (2, 2, 3))))
+    if then: return M
     # rubble along the foot of the walls and on the ledges, grass where soil has gathered
     P = [rock(rs) for _ in range(6)]; k = 620; s = rs.choice(4, k, p=(.7, .12, .06, .12)); u = rs.uniform(-1, 1, k); o = np.abs(rs.normal(0, 1.3, k)); S = .10+.36*rs.rand(k)**3; X = np.where(s % 2 == 0, u*28, np.where(s == 1, 26+o, -26-o)); Y = np.where(s % 2 == 0, np.where(s == 0, 32+o, -32-o), u*34); T = np.stack([X, Y, S*.22], 1); led = rs.rand(k) < .38; lv = rs.randint(1, 6, k); q = 1-.028*(lv-1); T[led] = np.stack([np.where(s % 2 == 0, u*26*q, np.sign(X)*(26*q-rs.uniform(.15, .6, k))), np.where(s % 2 == 0, np.sign(Y)*(32*q-rs.uniform(.15, .75, k)), u*32*q), 1.2*lv+S*.18], 1)[led]; keep = ~(front(T) | near(T)); T, S = T[keep], S[keep]; w = rs.randint(0, 6, len(T)); [add(st, many(P[i], T[w == i], (S[:, None]*rs.uniform(.7, 1.2, (len(T), 3)))[w == i], euler(rs.rand(len(T))[:, None]*[[.4, .4, 6.]])[w == i])) for i in range(6)]
     def ledge(k): lv = rs.randint(1, 6, k); q = 1-.028*(lv-1); s = np.where(lv == 5, rs.randint(0, 4, k), 0); u = rs.uniform(-1, 1, k); d = rs.uniform(.05, .85, k)**1.4; X = np.where(s % 2 == 0, u*26*q, np.where(s == 1, 1, -1)*(26*q-d)); Y = np.where(s % 2 == 0, np.where(s == 0, 1, -1)*(32*q-d), u*32*q); T = np.stack([X, Y, 1.2*lv-.01], 1); return T[~(front(T) | near(T))]
@@ -110,12 +116,17 @@ def observatory():
     k = 30000; G = np.stack([rs.uniform(-1, 1, k)*(22+34*rs.rand(k))-4, 39.5+49*rs.rand(k)**.85, np.zeros(k)], 1); G = G[np.sin(G[:, 0]*.31+1.3*np.sin(G[:, 1]*.23))+np.sin(G[:, 1]*.37+.9)+rs.normal(0, .8, k) > -.6]      # the lawn, denser in patches
     add("turf", tufts(rs, cl(ledge(5200)))); add("lawn", tufts(rs, G, 7, (.06, .24), .022)); top = np.stack([rs.uniform(-23, 23, 1500), rs.uniform(-28, 28, 1500), np.full(1500, 5.99)], 1); top = top[(np.abs(top[:, 0]) > 12.2) | (np.abs(top[:, 1]) > 13.2)]; add("turf", tufts(rs, cl(top[~near(top)]), 8, (.10, .30), .02))
     C = ledge(26); C = np.repeat(C, 3, 0)+rs.normal(0, .22, (len(C)*3, 3))*[1, 1, .5]+[0, 0, .28]; add("bush", leaves(rs, C, rs.uniform(.22, .50, (len(C), 3)), 260, (.06, .13)))
-    add("grass", grid(np.stack([np.stack([np.array([-1, 1.])*900, np.full(2, s*900.), np.zeros(2)], -1) for s in (-1, 1)]), np.broadcast_to([0, 0, 1.], (2, 2, 3)))); return M
+    return M
 def forest(M):
     rs = np.random.RandomState(21)
     for x, y, h, w in ((-52, -24, 11, 5.2), (-66, -44, 13, 6.0), (-74, -8, 10, 5.4), (-44, -62, 12, 5.6), (-88, 22, 12, 6.0), (-61, 48, 9, 4.6), (-98, -58, 14, 6.6), (58, -30, 12, 5.8), (71, 6, 11, 5.2), (52, -66, 13, 6.2), (84, -48, 14, 6.4), (64, 42, 10, 5.0), (12, -74, 13, 6.2), (-16, -82, 12, 5.6), (96, 28, 13, 6.2), (-80, 84, 11, 5.4), (76, 88, 12, 5.8), (-36, 124, 12, 5.8), (30, 128, 13, 6.0)): L, T = tree(rs, x, y, h, w); M.add("w1", "t1", L); M.add("w1", "t1", T)
     for x, y, h in ((-47, -9, 10.5), (-50.5, -12.5, 8.6), (-83, -30, 13), (-70, 27, 11.5), (-57, -54, 12.5), (46, -18, 11), (49, -13.5, 9.2), (77, -25, 12.6), (60, 23, 10.8), (31, -70, 12.4), (-4, -77, 13.2), (89, 57, 12), (-93, 60, 12.6), (6, 122, 12.5), (-60, 110, 11)): L, T = palm(rs, x, y, h); M.add("w1", "t1", L); M.add("w1", "t1", T)
     M.add("w1", "t1", canopy(3, 165, 11.5, leafy=12)); M.add("w2", "t2", canopy(4, 330, 18.5)); M.add("w3", "t3", canopy(5, 760, 32.0)); return M
-MATS = {"stone": fl.mat((.58, .53, .45), 0, .9, kind=6, p0=.34), "tower": fl.mat((.56, .51, .425), 0, .9, kind=6, p0=.30), "stair": dict(fl.mat((.58, .53, .45), 0, .9, kind=6, p0=.33), axes=1), "stair2": dict(fl.mat((.58, .53, .45), 0, .9, kind=6, p0=.24), axes=1), "dark": fl.mat((.012, .011, .010), 0, .9), "glow": fl.mat((1., .42, .12), 0, .9, emis=.55), "robe": fl.mat((.115, .095, .078), 0, .95), "grass": fl.mat((.050, .060, .032), 0, .95, .05, .8), "turf": fl.mat((.080, .095, .045), 0, .9), "lawn": fl.mat((.058, .070, .036), 0, .95), "bush": fl.mat((.055, .075, .035), 0, .85), "t1": fl.mat((.024, .032, .018), 0, .9), "t2": fl.mat((.030, .036, .030), 0, .95), "t3": fl.mat((.048, .055, .060), 0, .95)}
-def model():
-    M = forest(observatory()); n = list(MATS); return fl.Model(M.objs(n), [MATS[k] for k in n])
+def mats(then):
+    a = .30 if then else 1.; st = lambda c, p0, ax=0: dict(fl.mat(c, 0, .9, 0, a, kind=6, p0=p0), axes=ax); C = (.58, .53, .45)
+    return {"stone": st(C, .34), "tower": st((.56, .51, .425), .30), "stair": st(C, .33, 1), "stair2": st(C, .24, 1), "ground": st((.200, .182, .150), .5, 2) if then else fl.mat((.050, .060, .032), 0, .95, .05, .8), "dark": fl.mat((.012, .011, .010), 0, .9), "glow": fl.mat((1., .42, .12), 0, .9, emis=.30) if then else fl.mat((.010, .010, .010), 0, .9), "robe": fl.mat((.115, .095, .078), 0, .95),
+            "turf": fl.mat((.080, .095, .045), 0, .9), "lawn": fl.mat((.058, .070, .036), 0, .95), "bush": fl.mat((.055, .075, .035), 0, .85), "t1": fl.mat((.024, .032, .018), 0, .9), "t2": fl.mat((.030, .036, .030), 0, .95), "t3": fl.mat((.048, .055, .060), 0, .95)}
+_M = {}
+def model(then):
+    if then not in _M: _M.clear(); M = forest(observatory(then)); q = mats(then); n = list(q); _M[then] = fl.Model(M.objs(n), [q[k] for k in n])
+    return _M[then]
