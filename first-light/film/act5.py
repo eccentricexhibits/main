@@ -17,7 +17,11 @@ def still(fr, f, u, U=6.5):
 def webb_still(fr, f, u, U=6.5):
     """Webb, a million miles out, with its back to the Sun."""
     H = craft.get("webb"); R = mirror_sky((1, .10, .16)); d = norm(np.array([.62-.01*u, .50, .80+.012*u])); D = {"wide": 25., "imax": 22.5, "dome": 13.}[f.name]-.12*u; lk = np.array([0, .6, 0]); cp = lk+d*D; cam = rig(f, R@norm(lk-cp), R@np.array([.10, 1., 0]), tilt={"dome": 46.}); milkyway(fr, cam, 5.0, sat=1.14, floor=.004, tint=SKYTINT); stars(fr, cam)
-    H.pose(R, -(R@cp)); W = fl.world(R@norm([-.25, -1., .30]), sunI=3.0, spp={"wide": 4, "imax": 4, "dome": 5}[f.name], fill=(.016, .019, .027), skyk=14., lobes=[(R@norm((.7, .9, .1)), 2.5, (.30, .33, .40)), (R@norm((.2, .4, 1)), 2., (.16, .18, .24)), (R@norm((.1, -.4, 1)), 6., (.7, .66, .60))], bounces=1, frame=0); H.M.draw(fr, cam, W, fl.tex("milkyway"), None); fr.bloom(.075); return dict(expo=1.)
+    H.pose(R, -(R@cp)); W = fl.world(R@norm([-.25, -1., .30]), sunI=3.0, spp={"wide": 4, "imax": 4, "dome": 5}[f.name], fill=(.016, .019, .027), skyk=14., lobes=[(R@norm((.7, .9, .1)), 2.5, (.30, .33, .40)), (R@norm((.2, .4, 1)), 2., (.16, .18, .24)), (R@norm((.1, -.4, 1)), 6., (.7, .66, .60))], bounces=1, frame=0); G = [m for m in H.M.mats if m.metal == 1. and m.rough < .02]
+    for m in G: m.rough = .12                                                    # seen from the side the concave mirror draws the Milky Way out into streaks; soften them
+    H.M.draw(fr, cam, W, fl.tex("milkyway"), None)
+    for m in G: m.rough = .012
+    fr.bloom(.075); return dict(expo=1.)
 ROM = radec(161.3, -59.7)
 def portrait(fr, cam, d, R_, U_, g, k_form, k_gone, k_ph, seed=9):
     """Nancy Grace Roman's photograph as a cloud of stars that gathers and lets go."""
