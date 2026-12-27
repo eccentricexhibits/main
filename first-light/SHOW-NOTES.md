@@ -34,7 +34,7 @@ The film is computer animation built on real data and real pictures. Where somet
 | 2:59 | The repair | NASA models; satellite pictures of the Earth | The clouds are those of a day in December 2021 |
 | 3:12 | Focus, and galaxy M100 | A star as Hubble saw it before and after; two Hubble pictures of M100 | The recording is from the first night, when the target was a single star. The sharp M100 picture was taken by a later camera, in 2009 |
 | 3:26 | Jupiter and Saturn | Hubble (OPAL) and Cassini maps | The comet scars are a reconstruction |
-| 3:45 | Pillars of Creation (visible light) | Hubble picture | Depth is an artistic estimate |
+| 3:45 | Pillars of Creation (visible light) | Hubble picture | Depth is an artistic estimate. On the dome the sky is continued softly past the picture's edges |
 | 4:25 | Black hole | Light paths traced through curved space | A simulation, as the caption says |
 | 4:37 | Hubble Ultra Deep Field | 3,952 galaxies, cut out of Hubble's picture and placed by their measured distances | Camera noise was filtered out. Where one galaxy hides part of another, the hidden part is filled from its far side. Outside Hubble's real frame the same galaxies are dealt out again |
 | 5:16 | Stretched light | The real stretching ratio, about eightfold | |
