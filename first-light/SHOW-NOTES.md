@@ -12,11 +12,21 @@ A ten-minute film for planetarium domes, IMAX and 16:9 screens. It follows light
 
 These are three separate renders, not crops. Each one places its subjects, camera angles and captions for its own screen. All pictures are 10-bit HEVC, Rec. 709.
 
+**Viewing copies.** Each version also comes as one smaller H.264 file with stereo sound that plays almost anywhere: `first-light_16x9_1080p24`, `first-light_imax_143_2k24` and `first-light_fulldome_2k30`.
+
+**Masters in parts.** The full-size masters are delivered in numbered parts of less than 400 MB. Each part plays by itself. To join them again without any loss, use the free program ffmpeg. List the parts in a text file, `parts.txt`, one line for each (`file 'first-light_16x9_2160p24_part1of6.mp4'`), and run:
+
+```
+ffmpeg -f concat -i parts.txt -i first-light_stereo.wav -map 0:v -map 1:a -c:v copy -c:a pcm_s24le -tag:v hvc1 first-light.mov
+```
+
+For 5.1 sound, use `first-light_5.1.flac` instead.
+
 **Dome.** Equidistant ("angular") fisheye. The front of the theatre is at the bottom of the disc, the zenith at its centre. Captions stay near the front horizon. Average brightness is kept low, to limit light bouncing across the dome.
 
 **IMAX.** An IMAX theatre needs its own package (a DCP or IMAX's format) made from this master by a lab or by the theatre.
 
-**Sound.** The 5.1 mix is -23 LUFS, true peaks below -2 dB; the stereo mix is -17.5 LUFS. A second pair of mixes has everything except the narrator, so the film can be narrated in another language. There are no sound effects in space, because there is no air there to carry sound. Rockets are heard only while they are in the atmosphere.
+**Sound.** The 5.1 mix is -23 LUFS, true peaks below -2 dB; the stereo mix is -17.5 LUFS. A second pair of mixes has everything except the narrator, so the film can be narrated in another language (`no-narration`). There are no sound effects in space, because there is no air there to carry sound. Rockets are heard only while they are in the atmosphere.
 
 ## What is real, and what is artwork
 

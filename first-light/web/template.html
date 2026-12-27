@@ -27,18 +27,18 @@ button{font:inherit;color:inherit;cursor:pointer}
 #cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 #cover svg{position:relative;width:clamp(56px,9vw,112px);height:auto;transition:transform .25s}
 #cover:hover svg{transform:scale(1.06)}
-#note{position:absolute;inset-inline:0;bottom:0;margin:0;max-width:none;padding:10px 16px;background:rgb(0 0 0/.72);font-size:15px;text-align:center}
+#note{position:absolute;inset-inline:16px;top:16px;margin:auto;width:fit-content;max-width:46ch;padding:8px 16px;border-radius:3px;background:rgb(0 0 0/.72);font-size:15px;text-align:center;pointer-events:none}
 #cap{position:absolute;inset-inline:0;bottom:84px;margin:auto;max-width:44ch;padding:0 16px;text-align:center;font-size:clamp(17px,2.4vw,26px);line-height:1.3;text-shadow:0 1px 8px #000,0 0 2px #000;pointer-events:none}
 #bar{position:absolute;inset-inline:0;bottom:0;display:flex;align-items:center;gap:8px;padding:28px 14px 10px;background:linear-gradient(transparent,rgb(0 0 0/.82))}
 #bar button{width:44px;height:44px;border:0;background:none;display:grid;place-items:center}#bar svg{width:24px;height:24px;fill:currentColor}
 #bar input{flex:1;height:44px;accent-color:var(--glow);background:none}#bar output{font-size:15px;font-variant-numeric:tabular-nums}
-#hint{position:absolute;top:16px;inset-inline:0;margin:auto;text-align:center;max-width:none;font-size:16px;text-shadow:0 0 8px #000;pointer-events:none;transition:opacity .8s}
+#hint{position:absolute;top:64px;inset-inline:0;margin:auto;text-align:center;max-width:none;font-size:16px;text-shadow:0 0 8px #000;pointer-events:none;transition:opacity .8s}
 
 .wrap{max-width:1240px;margin:auto;padding-inline:clamp(16px,4vw,40px)}
 #head{display:flex;flex-wrap:wrap;align-items:end;gap:18px 32px;padding-block:26px 20px}
 #head div:first-child{flex:1 1 320px}#head p{margin:.35em 0 0;color:var(--mute);line-height:1.4}
 .pick{display:flex;flex-wrap:wrap;gap:8px}
-.pick button{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 16px;border:1px solid #6d6a66;border-radius:3px;background:none}
+.pick button,.pick a{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 16px;border:1px solid #6d6a66;border-radius:3px;background:none;text-decoration:none}
 .pick button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#111}
 .pick svg{height:18px;width:auto;fill:none;stroke:currentColor;stroke-width:1.6}
 
@@ -74,7 +74,7 @@ thead{display:none}tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:
 </head>
 <body>
 <main>
-<div id="stage" data-film="wide">
+<div id="stage" data-film="%FIRST%">
   <video id="film" playsinline preload="none" aria-label="First Light, the film"></video>
   <canvas id="dome" hidden tabindex="0" aria-label="The planetarium version. Drag, or use the arrow keys, to look around the dome."></canvas>
   <p id="cap" hidden></p>
@@ -114,7 +114,7 @@ thead{display:none}tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:
 </main>
 <script>
 {
-const $ = s => document.querySelector(s), FILMS = /*FILMS*/{}, CUES = /*CUES*/[], STARTS = /*STARTS*/[];
+const $ = s => document.querySelector(s), FILMS = /*FILMS*/{}, LINKS = /*LINKS*/{}, CUES = /*CUES*/[], STARTS = /*STARTS*/[];
 const stage = $('#stage'), video = $('#film'), cover = $('#cover'), note = $('#note'), bar = $('#bar'), cap = $('#cap'), canvas = $('#dome'), hint = $('#hint');
 const clock = t => Math.floor(t/60) + ':' + String(Math.floor(t%60)).padStart(2, '0');
 const say = t => { note.hidden = !t; note.textContent = t || ''; };
@@ -214,7 +214,7 @@ const dome = {yaw: 0, pitch: .66, zoom: .88, on: false, fresh: true,
   turn(x, y) { this.yaw -= x; this.pitch = Math.min(1.56, Math.max(.05, this.pitch + y)); hint.style.opacity = 0; }
 };
 
-let film = null, chosen = 'wide', begun = false;
+let film = null, chosen = Object.keys(FILMS)[0], begun = false;
 const track = video.addTextTrack('subtitles', 'English', 'en'); for (const [a, b, s] of CUES) track.addCue(new VTTCue(a, b, s)); track.mode = 'hidden';
 const words = () => { const on = $('#subs').getAttribute('aria-pressed') === 'true', d = chosen === 'dome'; track.mode = on && !d ? 'showing' : 'hidden'; cap.hidden = !(on && d); cap.textContent = [...(track.activeCues || [])].map(c => c.text).join('\n'); };
 track.addEventListener('cuechange', words);
@@ -230,7 +230,7 @@ async function play(name, t) {
   } catch (e) { if (e.name === 'AbortError' || e.name === 'NotAllowedError') return; console.error(e); say(e.message === 'unsupported' ? 'This browser cannot play the film. A current Chrome, Edge, Firefox or Safari can.' : 'The film could not start: ' + e.message); }
 }
 const go = t => { play(chosen, t); stage.scrollIntoView({behavior: 'smooth', block: 'nearest'}); };
-const warm = new Stream('wide'); (self.requestIdleCallback || setTimeout)(() => warm.warm());
+const warm = new Stream(chosen); (self.requestIdleCallback || setTimeout)(() => warm.warm());
 
 cover.onclick = () => play(chosen);
 document.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) go(+b.dataset.t); });
@@ -238,10 +238,9 @@ $('#subs').onclick = e => { const b = e.currentTarget; b.setAttribute('aria-pres
 video.addEventListener('playing', () => say('')); video.addEventListener('waiting', () => { if (begun) say('Loading'); }); video.addEventListener('canplay', () => say(''));
 
 const icon = {wide: '<svg viewBox="0 0 32 18"><path d="M1 1h30v16H1z"/></svg>', imax: '<svg viewBox="0 0 26 18"><path d="M1 1h24v16H1z"/></svg>', dome: '<svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/></svg>'}, label = {wide: '16:9', imax: 'IMAX', dome: 'Planetarium'};
-const names = Object.keys(FILMS); $('#screens').hidden = names.length < 2;
-$('#screens').innerHTML = names.map(n => `<button data-film="${n}" aria-pressed="${n === 'wide'}">${icon[n]}${label[n]}</button>`).join('');
+const names = ['wide', 'imax', 'dome'].filter(n => FILMS[n] || LINKS[n]); $('#screens').hidden = names.length < 2;
+$('#screens').innerHTML = names.map(n => FILMS[n] ? `<button data-film="${n}" aria-pressed="${n === chosen}">${icon[n]}${label[n]}</button>` : `<a href="${LINKS[n]}" target="_blank" rel="noopener">${icon[n]}${label[n]}</a>`).join('');
 $('#screens').onclick = e => { const b = e.target.closest('button'); if (b) play(b.dataset.film, begun ? video.currentTime : 0); };
-for (const b of document.querySelectorAll('[data-watch]')) { b.hidden = !FILMS[b.dataset.watch]; b.onclick = () => { play(b.dataset.watch, begun ? video.currentTime : 0); stage.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }; }
 
 const strip = [...document.querySelectorAll('#strip button')]; let shown = -1;
 video.addEventListener('timeupdate', () => {

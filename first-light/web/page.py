@@ -1,9 +1,9 @@
 """Build the web page of the film: template.html + the show notes, the subtitles, stills and whatever films have been cut up with split.py.
-  page.py stills | page.py build        reads $FL_OUT, writes work/web/site/"""
+  page.py stills | page.py build        reads $FL_OUT, writes $FL_SITE (default work/web/site/); links.json beside that folder may name the pages of the other versions"""
 import sys, os, re, json, html, subprocess, shutil
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE+"/..", HERE+"/../engine"]
 import deliver
-OUT = deliver.OUT; SITE = os.path.join(OUT, "..", "web", "site"); SITE = os.path.normpath(SITE)
+OUT = deliver.OUT; SITE = os.path.normpath(os.environ.get("FL_SITE", os.path.join(OUT, "..", "web", "site")))
 STILLS = [14, 62, 117, 163, 186, 240, 302, 326, 350, 383, 434, 480, 505, 512.6, 533, 547.4, 590]             # one for every chapter
 SAME = 482.                                                                                               # one moment on three screens
 VOICES = {"24 April 1990": 100., "25 April 1990": 131., "December 1993": 193., "25 December 2021": 343.8}
@@ -45,7 +45,7 @@ def build():
     if all(os.path.exists(p) for p in same.values()): put["SCREENS"] = '<section><div class="wrap"><h2>One moment, three screens</h2><p>The film was rendered three times, not cropped. Each version places its cameras, subjects and captions for its own screen.</p><div class="three">'+"".join(f'<figure><img src="img/same_{f}.jpg" alt="The Cosmic Cliffs as framed for {a}" loading="lazy"><figcaption><b>{a}</b>{b}</figcaption></figure>' for f, (a, b) in text.items())+"</div></div></section>"
     else: put["SCREENS"] = ""
     for k, x in put.items(): assert "%"+k+"%" in page, k; page = page.replace("%"+k+"%", x)
-    js = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"); page = page.replace("/*FILMS*/{}", js(films)).replace("/*CUES*/[]", js(cues(OUT+"/first-light_en.srt"))).replace("/*STARTS*/[]", js([t for t, _ in ch])); assert not re.search(r"%[A-Z]+%", page)
+    js = lambda o: json.dumps(o, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"); links = SITE+"/../links.json"; links = json.load(open(links)) if os.path.exists(links) else {}; page = page.replace("%FIRST%", next(iter(films))).replace("/*FILMS*/{}", js(films)).replace("/*LINKS*/{}", js({k: v for k, v in links.items() if k not in films})).replace("/*CUES*/[]", js(cues(OUT+"/first-light_en.srt"))).replace("/*STARTS*/[]", js([t for t, _ in ch])); assert not re.search(r"%[A-Z]+%", page)
     open(SITE+"/index.html", "w").write(page); print("page", len(page)//1024, "KB; films:", {f: f"{sum(x['size'])/1e6:.0f} MB in {len(x['size'])} pieces" for f, x in films.items()})
 if __name__ == "__main__":
     for k in sys.argv[1:]: globals()[k]()
