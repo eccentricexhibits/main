@@ -28,7 +28,7 @@ LINES = [
  ("n2", 378.6, "Five layers of foil, each as thin as a hair, together the size of a tennis court, to hold back the heat of the Sun."),
  ("n3", 390.8, "Three hundred and forty-four things had to go right. Every one did."),
  ("n4", 399.6, "And then, the mirror. Eighteen segments of beryllium, coated in gold."),
- ("o1", 421.4, "In Webb's first deep field, a cluster of galaxies, seen as it was more than four billion years ago, bends the light of far older galaxies behind it, drawing them into arcs."),
+ ("o1", 421.4, "In Webb's first deep field, a cluster of galaxies, seen as it was more than four billion years ago, bends the light of galaxies far behind it, and draws them into arcs."),
  ("p1", 443.6, "Hubble saw the dust. Webb sees through it, to the newborn stars inside."),
  ("q1", 467.0, "These mountains are made of gas. The highest peaks stand seven light-years tall. Young stars, just out of sight, are carving them with light."),
  ("r1", 490.6, "Webb has tasted the air of other worlds. Here, seven hundred light-years away, it found the first clear evidence of carbon dioxide on a planet beyond our solar system."),

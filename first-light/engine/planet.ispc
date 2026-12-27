@@ -14,6 +14,9 @@ struct Earth {
 };
 #define RG 6371.f
 #define RT 6471.f
+// average of a texture along a stretched footprint (du, dv): city lights seen almost edge-on stay calm
+static noinline RGBA tex_long(const uniform Tex * uniform T, float u, float v, float du, float dv, float wid) {
+  RGBA o = {0,0,0,0}; for (uniform int i = 0; i < 8; i++) { uniform float k = (i+0.5f)/8 - 0.5f; RGBA q = tex_tri(T, u+du*k, v+dv*k, wid); o.r += q.r*0.125f; o.g += q.g*0.125f; o.b += q.b*0.125f; o.a += q.a*0.125f; } return o; }
 inline float chap(float X, float h, float c) { // Schueler's Chapman-function approximation
   float s = sqrt(X + h);
   float up = s/(s*max(c,0.f)+1.f)*sexp(-h);
@@ -80,9 +83,12 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
         float gl = E->glint*E->sunI*water*D*F*0.25f/max(mu,0.12f)*sstep(0.f,0.08f,cs); cr += gl*str; cg += gl*stg; cb += gl*stb;
         // moonlight
         float ml = E->moonI*max(dot3(N,(float3)MS),0.f)/PI; cr += s.r*ml*0.80f; cg += s.g*ml*0.92f; cb += s.b*ml*1.15f;
-        if (E->has_night) { RGBA nl = tex_tri(nite, uu, vv, aniso*nite->w/TWOPI);
+        if (E->has_night) {
+          float m2 = max(mu, 0.05f), Lf = foot/m2; float3 tw = norm3(d - N*dot3(d,N)); float3 tq = mk3(E->M[0]*tw.x+E->M[1]*tw.y+E->M[2]*tw.z, E->M[3]*tw.x+E->M[4]*tw.y+E->M[5]*tw.z, E->M[6]*tw.x+E->M[7]*tw.y+E->M[8]*tw.z);
+          float sl, cl2, sb, cb_; sincos(lon, &sl, &cl2); sincos(lat, &sb, &cb_); float dlo = Lf*(tq.y*cl2 - tq.x*sl)/max(cb_, 0.1f), dla = Lf*(tq.z*cb_ - sb*(tq.x*cl2+tq.y*sl)); float wd = max(foot, Lf*0.125f)*1.15f;
+          RGBA nl = tex_long(nite, uu, vv, dlo/TWOPI, -dla/PI, wd*nite->w/TWOPI);
           if (E->has_region == 2) { float ru = (lon - E->lon0)/(E->lon1 - E->lon0), rv = (E->lat1 - lat)/(E->lat1 - E->lat0); float rk = sstep(0.f, 0.03f, ru)*sstep(0.f, 0.03f, 1-ru)*sstep(0.f, 0.03f, rv)*sstep(0.f, 0.03f, 1-rv);
-            cif (rk > 0) { RGBA q2 = tex_tri(region, ru, rv, aniso*region->w/(E->lon1 - E->lon0)); nl.r += (q2.r-nl.r)*rk; nl.g += (q2.g-nl.g)*rk; nl.b += (q2.b-nl.b)*rk; } } float nk = E->night*sstep(0.02f,-0.16f, cs)*(1 - 0.0f*cl); cr += nl.r*nk; cg += nl.g*nk; cb += nl.b*nk; }
+            cif (rk > 0) { RGBA q2 = tex_long(region, ru, rv, dlo/(E->lon1 - E->lon0), -dla/(E->lat1 - E->lat0), wd*region->w/(E->lon1 - E->lon0)); nl.r += (q2.r-nl.r)*rk; nl.g += (q2.g-nl.g)*rk; nl.b += (q2.b-nl.b)*rk; } } float nk = E->night*sstep(0.02f,-0.16f, cs)*(1 - 0.0f*cl); cr += nl.r*nk; cg += nl.g*nk; cb += nl.b*nk; }
       }
       // atmosphere: single scattering along the view ray
       float ir=0, ig=0, ib=0, odr=0, odm=0, odz=0; float ct = dot3(d,(float3)S); float pr = 3.f/(16.f*PI)*(1+ct*ct);

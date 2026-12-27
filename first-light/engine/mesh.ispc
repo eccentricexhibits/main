@@ -87,8 +87,12 @@ static noinline void surface(const uniform Geo * uniform g, const Hit &h, float3
     }
   }
   cif (m.kind == 3) { // solar cells: p0 = cell pitch, col2 = grid colour
-    float px = select(abs(gn.x) > 0.7f, po.y, po.x), py = select(abs(gn.z) > 0.7f, po.y, po.z); float gx = px/m.p0, gy = py/(m.p0*0.55f); gx = abs(gx - floor(gx) - 0.5f); gy = abs(gy - floor(gy) - 0.5f);
-    float w = 0.035f; float aa = pix*dist/m.p0; float ln = max(sstep(0.5f-w-aa, 0.5f-w+aa, gx), sstep(0.5f-w*1.8f-aa*1.8f, 0.5f-w*1.8f+aa*1.8f, gy)); ln *= sat(1.6f - aa*3.f) ; col = col + (mk3(m.col2[0],m.col2[1],m.col2[2]) - col)*ln*0.75f; rough = rough + 0.25f*ln;
+    float px = select(abs(gn.x) > 0.7f, po.y, po.x), py = select(abs(gn.z) > 0.7f, po.y, po.z); 
+    // grid lines averaged exactly over the pixel's footprint on the tilted panel, so they never shimmer
+    int xj = 12*h.inst; float3 Do = mk3(g->xf[xj]*D.x+g->xf[xj+4]*D.y+g->xf[xj+8]*D.z, g->xf[xj+1]*D.x+g->xf[xj+5]*D.y+g->xf[xj+9]*D.z, g->xf[xj+2]*D.x+g->xf[xj+6]*D.y+g->xf[xj+10]*D.z); float cg = max(abs(dot3(gn,Do)), 0.06f); float3 Tg = (Do - gn*dot3(gn,Do))*(1.f/cg);
+    float tx = select(abs(gn.x) > 0.7f, Tg.y, Tg.x), ty = select(abs(gn.z) > 0.7f, Tg.y, Tg.z); float ax = 1.35f*pix*dist/m.p0*sqrt(1+tx*tx), ay = 1.35f*pix*dist/(m.p0*0.55f)*sqrt(1+ty*ty);
+    #define LINES(x,a,w) ((floor((x)+(w)+0.5f*(a))*2*(w) + min((x)+(w)+0.5f*(a)-floor((x)+(w)+0.5f*(a)), 2*(w)) - floor((x)+(w)-0.5f*(a))*2*(w) - min((x)+(w)-0.5f*(a)-floor((x)+(w)-0.5f*(a)), 2*(w)))/(a))
+    float cx = sat(LINES(px/m.p0, ax, 0.050f)), cy = sat(LINES(py/(m.p0*0.55f), ay, 0.085f)); float ln = 1 - (1-cx)*(1-cy); col = col + (mk3(m.col2[0],m.col2[1],m.col2[2]) - col)*ln*0.75f; rough = rough + 0.25f*ln;
     unsigned int hh = hash3((int)floor(px/m.p0), (int)floor(py/(m.p0*0.55f)), 7); col = col*(0.86f + 0.28f*((hh & 255)/255.f));
   }
   cif (m.kind == 4) { // panelled hull: faint seams and tone variation, p0 = panel size

@@ -142,7 +142,9 @@ class Webb:
             v = s.lay[l].copy(); az = np.abs(v[:, 2]); e = np.where(v[:, 2] > 0, bp, bm); sc = .035+.965*e; za = np.where(az < g, az, g+(az-g)*sc); t = float(ten[l]); loose = 1-t
             y = base[:, 1]+.035*l+(v[:, 1]-base[:, 1]-.035*l)*t; x = v[:, 0]; w = np.clip((az-g)/.6, 0, 1); ph = 1.7*l
             fold = (1-e)**.6*.15*np.sin(az*2*math.pi/.62+.4*np.sin(x*1.3)+.3*ph); slack = loose*np.clip(e*1.6-.25, 0, 1)*(.13*np.sin(1.05*x+ph)*np.sin(.85*az+.6*ph)+.05*np.sin(2.7*x-1.9*az+ph)+.018*np.sin(7.1*az+2.2*x+ph))*np.clip((7.2*(1-np.abs(x)/10.4)-az)/1.2, 0, 1)
-            v[:, 0] = x; v[:, 1] = y+w*(fold+slack); v[:, 2] = np.sign(v[:, 2])*za
+            y = y+w*(fold+slack)
+            if l: d = y-low-.012; y = low+.012+.5*(d+np.sqrt(d*d+.03**2))          # loose layers rest on the one below and never pass through it
+            low = y; v[:, 0] = x; v[:, 1] = y; v[:, 2] = np.sign(v[:, 2])*za
             for (hx, hy), sg, a in ((s.FH, 1, fw), (s.AH, -1, -af)):
                 if abs(a) > 1e-4: q = np.clip((sg*(v[:, 0]-hx)+.25)/.5, 0, 1); q = q*q*(3-2*q); c, n_ = np.cos(a*q), np.sin(a*q); dx, dy = v[:, 0]-hx, v[:, 1]-hy; v[:, 0], v[:, 1] = hx+c*dx-n_*dy, hy+n_*dx+c*dy
             a, b, c = v[s.F[:, 0]], v[s.F[:, 1]], v[s.F[:, 2]]; n = s.Sp@np.cross(b-a, c-a); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-12; n *= np.where(n[:, 1:2] < 0, -1., 1.) if abs(fw)+abs(af) < .1 and min(bp, bm) > .5 else 1.; out.append((v, n))
