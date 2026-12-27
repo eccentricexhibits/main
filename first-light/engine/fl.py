@@ -112,6 +112,7 @@ class Frame:
     def clear(s): L.fl_clear(P(s.b), C.c_long(3*s.n)); return s
     def add(s, o, a=1.0, b=1.0): L.fl_axpy(P(s.b), P(o.b), C.c_float(a), C.c_float(b), C.c_long(3*s.n)); return s
     def scale(s, k): s.b *= f32(k); return s
+    def mix(s, o, w, e=1.0): L.fl_mix(P(s.b), P(o.b), C.c_float(w), C.c_float(e), C.c_long(3*s.n)); return s      # dissolve to o
     # layers
     def sky(s, c, T, gain=1.0, sat=1.0, floor=0.0, tint=(1, 1, 1)): g = (np.array(tint, f32)*f32(gain)).astype(f32); L.fl_sky(C.byref(c), *s.ch, C.byref(T), P(g), C.c_float(sat), C.c_float(floor)); return s
     def points(s, c, pos, rgb, sig, gain=1.0):

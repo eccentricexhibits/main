@@ -134,6 +134,10 @@ void fl_yuv10(const Grade* g, const float* R, const float* G, const float* B, ui
   { std::vector<float> tu(2*W+32), tv(2*W+32);
 #pragma omp for schedule(dynamic,1)
     for (int y0 = 0; y0 < H; y0 += 16) to_yuv10(g,R,G,B,Y,U,V,tu.data(),tv.data(),W,y0,std::min(y0+16,H)); } }
+// dissolve as the eye sees it: mixes square roots of the light, so that neither picture lingers or snaps off at the ends
+void fl_mix(float* a, const float* b, float w, float e, long n){
+  #pragma omp parallel for simd schedule(static)
+  for (long i=0;i<n;i++){ float x=(1-w)*sqrtf(a[i]>0?a[i]:0.f)+w*sqrtf(b[i]>0?b[i]*e:0.f); a[i]=x*x; } }
 void fl_axpy(float* d, const float* s, float a, float b, long n) { // d = d*a + s*b
 #pragma omp parallel for simd
   for (long i = 0; i < n; i++) d[i] = d[i]*a + s[i]*b; }

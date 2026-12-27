@@ -49,7 +49,7 @@ SHOTS = [
     ("credits",     act5.credits,     566.2, 600.0, 2.2, {}, 0.0),
 ]
 # brightness of the whole picture over time: (second, level); straight lines between, eased
-FADES = [(0, 0), (3.0, 1), (97.6, 1), (99.5, 0), (99.7, 0), (102.2, 1), (338.6, 1), (340.5, 0), (340.7, 0), (342.2, 1), (596.2, 1), (599.3, 0), (600, 0)]
+FADES = [(0, 0), (3.0, 1), (97.6, 1), (99.5, 0), (99.7, 0), (102.2, 1), (338.6, 1), (340.5, 0), (340.7, 0), (343.2, 1), (596.2, 1), (599.3, 0), (600, 0)]
 def level(t):
     for (a, x), (b, y) in zip(FADES, FADES[1:]):
         if a <= t <= b: return x+(y-x)*fl.smooth(a, b, t) if x != y else x
@@ -68,9 +68,9 @@ def compose(f, t):
     for s, w in live:
         if w <= 0: continue
         T = A if first else B; T.clear() if not first else None; g = s[1](T, f, t-s[2]+s[6], **s[5]) or {}; e = g.get("expo", 1.0)
-        if first: A.scale(e*(w if w < 1 and len(live) == 1 else 1.0)) if e != 1 or (w < 1 and len(live) == 1) else None; first = False
-        else: A.add(B, 1-w, w*e)
-    if lv < 1: A.scale(lv)
+        if first: A.scale(e*(w*w if w < 1 and len(live) == 1 else 1.0)) if e != 1 or (w < 1 and len(live) == 1) else None; first = False
+        else: A.mix(B, w, e)
+    if lv < 1: A.scale(lv*lv)                                                      # fades are even to the eye, not to a light meter
     return A
 def grading(f, n): return fl.grade(f, expo=1.0, frame=n, grain=.0035)
 ENC = {"wide": ["-crf", "15.5"], "imax": ["-crf", "15.5"], "dome": ["-crf", "16.5"]}

@@ -122,7 +122,7 @@ def orbit(fr, f, u, U=50.0):
     vis = fl.smooth(20.32, 19.95, dep) if False else 1-fl.smooth(19.92, 20.34, dep); glare(fr, cam, toJ(sun), .62*vis+.02*dawn, .9+.35*day, (1, .90, .76), disc=.22*vis)
     # Nancy Grace Roman: the photograph gathers out of the star field, holds, and lets go
     a = pulse(u, 20.0, 23.4, 28.4, 30.6); y0 = {"wide": 9.6, "imax": 13.5, "dome": 27.}[f.name]; g = {"wide": .200, "imax": .265, "dome": .46}[f.name]; d = norm(toJ(look*math.cos(y0*D2R)+np.cross(r, look)*math.sin(y0*D2R)))
-    if a > 0:
+    if 19.0 < u < 31.4:
         if "pt" not in _T: z = np.load(fl.TEXD+"/ngr_pts.npz"); _T["pt"] = {k: z[k] for k in z}
         z = _T["pt"]; R_ = toJ(r); U_ = np.cross(R_, d); rs = np.random.RandomState(9); m = len(z["x"]); th = rs.rand(m)*2*math.pi; q = rs.rand(m); form = fl.smoother(19.0, 23.0, u); gone = fl.smoother(28.6, 31.2, u); sp = (1-form)*(.10+1.5*q**2)+gone*(.05+1.3*q**2); X = z["x"]+sp*np.cos(th); Y = z["y"]*z["asp"]+sp*np.sin(th)*.8+gone*.4*q; P = d+g*(X[:, None]*R_+Y[:, None]*U_); P /= np.linalg.norm(P, axis=1, keepdims=True); k = f.W/3840 if f.name == "wide" else f.W/4096; st = pulse(u, 19.0, 21.8, 29.6, 31.4)*(1-.80*pulse(u, 22.2, 24.4, 27.8, 29.6)); col = np.array([1., .985, .95])*(1.2*k*k*st*(.35+z["v"]))[:, None]*3.0; fr.points(cam, P.astype(np.float32), col.astype(np.float32), star_sigma(f)*(.9+.3*q))
         ph = pulse(u, 21.8, 24.6, 27.6, 29.8); q = np.zeros(1, fl.SPR); q["c"] = d; q["ex"] = R_*g; q["ey"] = U_*g*float(z["asp"]); q["uv"] = (0, 0, 1, 1); q["rgb"] = (.42*ph,)*3; fr.sprites(cam, q, fl.tex("ngr")); caption(cap(), fr, cam, d, toJ(up), "ngr", "ngrb", ph, y={"wide": -11.0, "imax": -14.6, "dome": -24.}[f.name], s=.86)
