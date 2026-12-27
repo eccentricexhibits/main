@@ -73,3 +73,62 @@ def gold(fr, f, u, U=23.0):
     """Up over the edge of the shield: the mirror, with the Milky Way in it."""
     H = craft.get("webb"); R = mirror_sky((1, .10, .16)); k = u/U; d = norm(fl.spline([(0, np.array((1, .02, .46))), (.35, np.array((1, .085, .27))), (.7, np.array((1, .10, .175))), (1., np.array((1, .095, .135)))], k)); D = fl.lerp(17.5, 11.2, fl.smoother(-.15, 1.08, k))*{"wide": 1., "imax": .88, "dome": .62}[f.name]; lk = np.array([0, fl.lerp(1.0, 1.75, fl.smooth(0, .6, k)), 0]); cp = lk+d*D; cam = rig(f, R@norm(lk-cp), R@np.array([0, 1., 0]), tilt={"dome": 46.}); milkyway(fr, cam, 5., sat=1.12, floor=.004, tint=SKYTINT); stars(fr, cam)
     H.pose(R, -(R@cp)); W = fl.world(R@norm([-.2, -1., .15]), sunI=2.2, spp={"wide": 6, "imax": 6, "dome": 7}[f.name], fill=(.016, .018, .024), skyk=16., lobes=[(R@norm((.5, .9, -.7)), 2.5, (.34, .36, .42)), (R@norm((.1, .5, 1)), 2., (.14, .16, .22))], bounces=1, frame=0); H.M.draw(fr, cam, W, fl.tex("milkyway"), None); fr.bloom(.075); return dict(expo=1.)
+# ---------------------------------------------------------------- Webb's first deep field
+SMA = radec(110.83, -73.45)
+def smacs(fr, f, u, U=21.0):
+    """A cluster of galaxies, and far behind it the galaxies whose light it bends. Every object hangs at a depth of its own."""
+    if "sma" not in _T:
+        z = dict(np.load(fl.TEXD+"/smacs.npz")); up = norm(UP-(UP@SMA)*SMA); _T["smo"] = z; _T["sma"] = {n: [fl.ShellMap(fl.tex(t), fl.tex("smacs_bd"), SMA, up, a, 1., .62, .30, float(z["cx"]), float(z["cy"]), .10) for t in ("smacs_b", "smacs_arc")] for n, a in (("wide", 116.), ("imax", 134.), ("dome", 262.))}
+        for n, (S, A) in _T["sma"].items(): e = 1e-4; q = S.dirs(z["u"], z["v"]); x = S.dirs(z["u"]+e, z["v"])-S.dirs(z["u"]-e, z["v"]); x /= np.linalg.norm(x, axis=1, keepdims=True); k = S.scale(z["u"], z["v"]); r = S.radius(z["depth"]); _T["smq"+n] = (q*r[:, None], x*(z["hw"]*k*r)[:, None], np.cross(x, q)*(z["hh"]*k*r)[:, None])
+    z = _T["smo"]; S, A = _T["sma"][f.name]; P, ex, ey = _T["smq"+f.name]; k = fl.smoother(-.25, 1.12, u/U); up = rotm(S.az, (-5+9*k)*D2R)@S.ay; pos = S.ax*fl.lerp(-.075, .06, k)+S.ay*fl.lerp(-.03, .025, k)+S.az*fl.lerp(-.10, .24, k); cam = rig(f, S.az, up, tilt={"dome": 52.}); hi = pulse(u, 9.6, 12.2, 15.5, 18.5); fr.shell(cam, S.params(pos, 1.12*(1-.42*hi), 1., 1, steps=8), S.T, S.D)
+    if hi > 0: fr.shell(cam, A.params(pos, 1.35*hi, 1., 0, steps=8), A.T, A.D)
+    q = np.zeros(len(P), fl.SPR); c = P-pos; d = np.linalg.norm(c, axis=1); arc = np.clip(z["arc"]*2.2-.3, 0, 1); g = 1.12*(1-.42*hi+hi*arc*1.7)*np.clip((d-.12)/.2, 0, 1); q["c"] = c; q["ex"] = ex; q["ey"] = ey; q["uv"] = z["rect"]; q["rgb"] = g[:, None]; fr.sprites(cam, q[np.argsort(-d)], fl.tex("smacs_s")); fr.bloom(.075); return dict(expo=1.)
+# ---------------------------------------------------------------- the Cosmic Cliffs
+CLI = radec(159.2, -58.6)
+def cliffs(fr, f, u, U=25.0):
+    if "cli" not in _T: _T["cli"] = {n: Nebula("cliffs", CLI, UP, a, relief=.62, near=.6, v0=.667, edge=e) for n, a, e in (("wide", 104, .02), ("imax", 120, .02), ("dome", 196, .06))}
+    N = _T["cli"][f.name]; m = N.m; k = fl.smoother(-.22, 1.15, u/U); pos = m.ax*fl.lerp(-.13, .13, k)+m.ay*fl.lerp(-.01, .03, k)+m.az*fl.lerp(-.03, .33, k); cam = rig(f, m.az, m.ay, tilt={"dome": 40.}, roll=(1.2-2.4*k)*D2R); milkyway(fr, cam, 2.5, sat=1.1, floor=.004, tint=SKYTINT); N.gas(fr, cam, pos, gain=.95, steps=20); N.suns(fr, cam, pos); fr.bloom(.06); return dict(expo=1.)
+# ---------------------------------------------------------------- the air of another world
+def curve(fr, cam, look, up, XY, rgb, sig=1.0, gain=1.0, reveal=1.0):
+    """A glowing line through points given in degrees right and up of 'look' (drawn as dense light)."""
+    f = fr.fmt; pix = ((math.pi/2)/(f.W/2) if f.dome else 1/cam.f)*R2D; XY = np.asarray(XY, float); s = np.r_[0, np.cumsum(np.hypot(*np.diff(XY, axis=0).T))]; n = int(s[-1]/pix/.8)+2; t = np.linspace(0, s[-1], n); k = t/s[-1] <= reveal; P = np.stack([np.interp(t, s, XY[:, 0]), np.interp(t, s, XY[:, 1])], 1)[k]
+    if not len(P): return
+    c = np.asarray(rgb, float); c = c[None]*np.ones((len(P), 1)) if c.ndim == 1 else np.stack([np.interp(t[k], s, c[:, i]) for i in range(3)], 1); K = f.W/3840 if f.name == "wide" else f.W/4096; fr.points(cam, plane(look, up, P).astype(np.float32), (c*gain*2.2*max(K, .3)).astype(np.float32), np.array([sig*max(K, .5)]))
+def plane(look, up, XY):
+    """Directions at angular offsets (degrees right, up) from 'look'."""
+    r = norm(np.cross(look, up)); v = np.cross(r, look); x, y = np.asarray(XY, float).T*D2R; d = (look[None]*(np.cos(x)*np.cos(y))[:, None]+r[None]*(np.sin(x)*np.cos(y))[:, None]+v[None]*np.sin(y)[:, None]); return d/np.linalg.norm(d, axis=1, keepdims=True)
+def cap4():
+    if "cap4" not in _T:
+        J = lambda t, px=110, tr=.06, w=300: (t, "jost", w, px, tr); C_ = lambda t: (t, "corm", 500, 170, .02)
+        _T["cap4"] = Type("type4", {"kou": C_("Kourou, French Guiana"), "koub": J("25 December 2021"), "sep": C_("James Webb Space Telescope"), "sepb": J("1,400 kilometres above the Gulf of Aden"), "sma": C_("Webb\u2019s First Deep Field"), "smab": J("Galaxy cluster SMACS 0723"), "cli": C_("Cosmic Cliffs"), "clib": J("Carina Nebula \u00b7 7,600 light-years away"), "was": C_("WASP-39 b"), "wasb": J("Artist\u2019s view \u00b7 700 light-years away"), "co2": ("CO", "jost", 300, 260, .04), "co22": ("2", "jost", 300, 200, 0), "co2b": J("carbon dioxide"), "wl": J("Wavelength in micrometres"), "yl": J("Starlight blocked by the planet"), "src": J("Webb measurements, July 2022"), "3": J("3", 130, 0), "4": J("4", 130, 0), "5": J("5", 130, 0), "mom": C_("MoM-z14"), "momb": J("Seen as it was 280 million years after the Big Bang"), "rom": C_("Nancy Grace Roman Space Telescope"), "romb": J("Launched 30 August 2026"), "car": C_("Carina Nebula"), "carb": J("One of Roman\u2019s first pictures, December 2026"), "pilw": C_("Pillars of Creation"), "pilh": J("Hubble \u00b7 visible light"), "pili": J("Webb \u00b7 infrared light")})
+    return _T["cap4"]
+WAS = radec(217.33, -3.44)
+def wasp(fr, f, u, U=21.0):
+    """A hot, puffy giant crosses the face of its star; the starlight that leaks through its air carries a message."""
+    up = norm(UP-(UP@WAS)*WAS); r = np.cross(WAS, up); k = u/U; cam = rig(f, WAS, up, tilt={"dome": 50.}); milkyway(fr, cam, 2.0, sat=1.1, floor=.004, tint=SKYTINT); stars(fr, cam, .7); g = fl.smoother(6.2, 9.8, u); Z = {"wide": 1.0, "imax": 1.18, "dome": 1.75}[f.name]
+    sx = (-16.-6.*fl.smoother(0, 10., u)-12.*g-1.0*k)*Z; sy = (3.5+9.5*g+.3*k)*Z; as_ = 23.*Z; pr = as_*.1457; px = sx+as_*fl.lerp(.52, 1.075, fl.smoother(-2., 10.5, u))+.6*Z*k; py = sy-as_*(.20-.02*k); d = plane(WAS, up, [(sx, sy), (px, py)]); C, P = d; X = norm(np.cross(C, up)); Y = np.cross(X, C)
+    S = fl.Transit(); S.C[:] = C; S.as_ = as_*D2R; S.ax[:] = X; S.ay[:] = Y; S.P[:] = P; S.ap = pr*D2R; S.t = u; S.H = .020; S.col[:] = (1.0, .74, .45); S.I = {"wide": .74, "imax": .72, "dome": .46}[f.name]*(1-.55*g); S.tau[:] = (30., 75., 190.); S.corona = 1.0; S.scat[:] = (1.5, .95, .62); S.gran = .85; S.spots = .8; S.night[:] = (.0035, .0028, .0030); S.dim = 1.; S.fwdw = 2.6; fr.transit(cam, S); T = cap4().on(cam)
+    if g > .002:   # the spectrum: every point is a real measurement
+        w = np.load(fl.TEXD+"/wasp.npz", allow_pickle=True) if "wdat" not in _T else _T["wdat"]; _T["wdat"] = w; D = w["data"]; m = w["model"]; D = D[(D[:, 0] < 5.36)]; m = m[(m[:, 0] > 2.98) & (m[:, 0] < 5.40)]; GX = lambda l: ((l-4.18)*17.4+1.)*Z; GY = lambda v: (-10.8+(v-.0208)*4.5e3)*Z; L_ = lambda XY, *a, **q: curve(fr, cam, WAS, up, XY, *a, **q); ax = fl.smoother(7.2, 10., u)
+        L_([(GX(2.95), GY(.02065)), (GX(5.42), GY(.02065))], (.55, .62, .72), .9, .55*g, ax)
+        for v in (3, 4, 5): L_([(GX(v), GY(.02065)), (GX(v), GY(.02065)-.45*Z)], (.55, .62, .72), .9, .7*g*ax); T.show(fr, WAS, up, str(v), GX(v), GY(.02065)-1.35*Z, 1.05*Z, .85*g*ax)
+        T.show(fr, WAS, up, "wl", GX(4.16), GY(.02065)-2.9*Z, .92*Z, .62*g*ax); hot = pulse(u, 10.8, 13.0, 30, 31); rv = fl.smoother(8.2, 12.6, u); band = np.exp(-((m[:, 0]-4.36)/.13)**4); col = np.array([.46, .62, .86])*(1-band[:, None]*hot)+np.array([1.0, .62, .22])*(1.25*band*hot)[:, None]; L_(np.c_[GX(m[:, 0]), GY(m[:, 1])], col, 1.25, 1.05*g, rv); L_(np.c_[GX(m[:, 0]), GY(m[:, 1])], col, 6., .9*g, rv)
+        a = np.clip((rv*(5.42-2.98)+2.98-D[:, 0])/.05, 0, 1)*g; b = np.exp(-((D[:, 0]-4.36)/.13)**4)*hot; K = f.W/3840 if f.name == "wide" else f.W/4096; Q = plane(WAS, up, np.c_[GX(D[:, 0]), GY(D[:, 2])]); c = (np.array([.92, .94, 1.])*(1-b[:, None])+np.array([1.25, .84, .40])*b[:, None])*a[:, None]; fr.points(cam, Q.astype(np.float32), (c*110*K*K).astype(np.float32), np.full(len(Q), 3.4*max(K, .3)))
+        for x, y, lo, hi, q, al in zip(GX(D[:, 0]), D[:, 2], D[:, 3], D[:, 4], c, a):
+            if al > .02: L_([(x, GY(y-lo)), (x, GY(y+hi))], q/max(al, .1), .85, .40*al)
+        T.show(fr, WAS, up, "co2", GX(4.36)-.35*Z, GY(.02318)+3.6*Z, 3.2*Z, .95*hot, (1, .84, .62)); T.show(fr, WAS, up, "co22", GX(4.36)+2.55*Z, GY(.02318)+2.75*Z, 1.75*Z, .95*hot, (1, .84, .62)); T.show(fr, WAS, up, "co2b", GX(4.36), GY(.02318)+1.45*Z, 1.0*Z, .85*hot, (1, .84, .62))
+    a = pulse(u, 1.6, 3.2, 6.6, 8.4); caption(T, fr, cam, WAS, up, "was", "wasb", a, x={"wide": 15.5, "imax": 17., "dome": 22.}[f.name], y={"wide": -9.5, "imax": -13., "dome": -20.}[f.name], s=.92); fr.bloom(.08); return dict(expo=1.)
+# ---------------------------------------------------------------- the most distant galaxy known
+COS = radec(150.10, 2.27)
+def momz(fr, f, u, U=17.0):
+    """One long fall through a real Webb picture, two hundred-fold, to a single smudge of light."""
+    z = _T.setdefault("momn", {k: float(v) for k, v in np.load(fl.TEXD+"/mom.npz").items()}); up = norm(UP-(UP@COS)*COS); up = rotm(COS, (-10+16*fl.smoother(0, U, u))*D2R)@up; cam = rig(f, COS, up, tilt={"dome": 52.}); k = .93*fl.smoother(-.6, 7.4, u)+.07*fl.smooth(5., U+3, u); half = {"wide": math.tan(31*D2R), "imax": math.tan(38*D2R), "dome": 1.20}[f.name]; px0 = half/{"wide": 6700., "imax": 6700., "dome": 5200.}[f.name]; s = px0*math.exp(k*{"wide": 5.35, "imax": 5.40, "dome": 5.75}[f.name]); W, H, cx, cy = z["W"], z["H"], z["cx"], z["cy"]; n = math.pi/2; north = up
+    b0 = 1.15*(1-fl.smooth(.30, .52, k)); b1 = 1.15*fl.smooth(.10, .34, k)*(1-fl.smooth(.60, .84, k))
+    if b0 > .003:
+        for j in ((-1, 0, 1) if f.dome or f.name == "imax" else (0,)):          # beyond the picture's real edges, the same field turned round
+            ox, oy = (W/2-cx)*s, (cy-H/2)*s; t = 1 if j == 0 else -1; flat_sprite(fr, cam, "mom0", COS, north, W/2*s*t, H/2*s*t, (b0,)*3, offset=(ox+(0 if j == 0 else j*2100*s), oy+j*H*s))
+    if b1 > .003: flat_sprite(fr, cam, "mom1", COS, north, z["crop"]/2*s, z["crop"]/2*s, (b1,)*3)
+    h = 28.3/2*s; a = fl.smooth(.66, .97, k); e = fl.smooth(5.5, 9., u)
+    if a > .003: flat_sprite(fr, cam, "mom2", COS, north, h, h, (1.25*a*(1+.05*math.sin(u*1.1)),)*3, offset=(-(z["smx"]-.5)*2*h, (z["smy"]-.5)*2*h))
+    tr = 13.6*fl.smoother(.4, 8.6, u); q = 1-.90*fl.smooth(6.0, 8.6, u); galaxy_field(fr, cam, COS, up, tr, KF[f.name]*1.25, .75*q*fl.smooth(0, 1.2, u), tiles=1, near=1.0, red=.15, seed=9) if q > .01 else None
+    T = cap4(); c = pulse(u, 9.0, 11., 15., 16.4); caption(T, fr, cam, COS, up, "mom", "momb", c, y={"wide": -11.5, "imax": -15., "dome": -21.}[f.name]); fr.bloom(.09); return dict(expo=1.)

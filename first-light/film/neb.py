@@ -123,6 +123,8 @@ def front_stars(dist, big, k=5.5, reach=50, solid=None):
 def pad_top(gas, tab, frac, dark=0.10, seed=3, clean=None):
     """Continue the sky above the frame (for the dome): smooth extension of the top rows, their texture mirrored, stars re-dealt."""
     H, W = gas.shape[:2]; p = int(H*frac); cl = gas if clean is None else clean; top = cl[:p][::-1]; m = np.zeros((H+p, W), bool); m[:p] = True; base = fill(np.vstack([np.zeros((p, W, 3), f32), cl]), m)[:p]; big = np.vstack([np.zeros((p, W, 3), f32), gas]); y = np.linspace(0, 1, p)[:, None, None]; f = dark+(1-dark)*y*y*(3-2*y)
+    t = top-blur(top, 70); far = cv2.GaussianBlur(cv2.dilate((cv2.GaussianBlur(t.max(-1), (0, 0), 2) > .022).astype(np.uint8), np.ones((31, 31), np.uint8)).astype(f32), (0, 0), 12)[..., None]; top = blur(top, 70)+np.clip(t, -.05, .03)*(1-far)            # no mirrored star spikes
+    q = int(.10*H); r = big[p:p+q]; b = blur(cl[:q], 70); w = (np.clip(1-np.arange(q)/q, 0, 1)**1.2)[:, None, None]*far[::-1][:q]; big[p:p+q] = r+(np.minimum(r, b+.012)-r)*w        # spikes that run off the picture fade out before its edge
     big[:p] = np.clip((base+(top-blur(top, 70))*np.clip(y*1.5, 0, 1))*f, 0, 1); rs = np.random.RandomState(seed); uv = tab["uv"]; k = np.flatnonzero((uv[:, 1] < frac) & (tab["size"] < 0.03)); v2 = (p-uv[k, 1]*H)/(H+p); u2 = (uv[k, 0]+0.37+0.02*rs.rand(len(k))) % 1.0
     out = {a: np.concatenate([b, b[k]]) for a, b in tab.items()}; out["uv"] = np.vstack([np.c_[uv[:, 0], (uv[:, 1]*H+p)/(H+p)], np.c_[u2, v2]]).astype(f32); return big, out, p
 def clouds(h, w, seed=1, base=6, octaves=6, stretch=(1.0, 1.0), rough=0.55):

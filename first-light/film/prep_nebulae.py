@@ -1,4 +1,5 @@
 """Build every nebula used in the film."""
+import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from neb import *
 def show(name, *ims, h=520):
     o = []

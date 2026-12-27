@@ -8,7 +8,7 @@ struct World {
   float sun[3]; float sunI; float sunc[3]; float sunr;       // direction, irradiance, colour, angular radius
   float Ec[3]; float Er; float EM[9]; float Eon, Eamb, skyk; // Earth centre relative to craft (km), radius, rotation
   float skyM[9]; float fill[3]; float pad;
-  int nlobe, frame, spp, bounces; Lobe lobes[6]; int nlamp, padl[3]; Lamp lamps[4];
+  int nlobe, frame, spp, bounces; Lobe lobes[6]; int nlamp, smin, padl[2]; Lamp lamps[4];
 };
 struct Geo { const float * uniform V; const float * uniform N; const float * uniform P0; const int * uniform I; const int * uniform mid; const int * uniform pbase; const float * uniform xf; const Mat * uniform mats; const float * uniform UV; const uniform Tex * uniform * uniform texs; };
 
@@ -138,19 +138,18 @@ export uniform int mesh_probe(const uniform Cam * uniform c, uniform RTCScene sc
 task void dummy_task() {}
 export void mesh_tile(const uniform Cam * uniform c, uniform RTCScene sc, const uniform Geo * uniform g, const uniform World * uniform w, const uniform Tex * uniform sky, const uniform Tex * uniform earth,
                       uniform float R[], uniform float G[], uniform float B[], uniform int x0, uniform int y0, uniform int x1, uniform int y1, uniform float expo) {
-  uniform float inv = 1.f/w->spp;
-  foreach (y = y0 ... y1, x = x0 ... x1) {
-    float cov = 0; float3 sum = {0,0,0}; unsigned int sd = ((unsigned int)x*73856093u) ^ ((unsigned int)y*19349663u) ^ ((unsigned int)w->frame*83492791u) | 1; xs(sd); xs(sd); xs(sd);
+  foreach (y = y0 ... y1, x = x0 ... x1) {   // adaptive: every pixel gets smin samples; edges and uneven pixels go on up to spp
+    float cov = 0; float3 sum = {0,0,0}; float cnt = 0, lo = 1e9f, hi = -1e9f; bool more = true; unsigned int sd = ((unsigned int)x*73856093u) ^ ((unsigned int)y*19349663u) ^ ((unsigned int)w->frame*83492791u) | 1; xs(sd); xs(sd); xs(sd);
     float c1 = rnd(sd), c2 = rnd(sd), c3 = rnd(sd), c4 = rnd(sd), c5 = rnd(sd), c6 = rnd(sd); float mm = 1;
     float pix = cam_pix(c, x+0.5f, y+0.5f);
-    for (uniform int i = 0; i < w->spp; i++) {
+    for (uniform int i = 0; i < w->spp; i++) { if (i >= w->smin) { more = more && ((cov > 0 && cov < cnt) || (hi - lo) > 0.035f + 0.14f*(hi + lo)); if (!any(more)) break; } cif (more) { cnt += 1.f; float lm = 0;
       // R2 low-discrepancy sequence, decorrelated per pixel
       uniform float ii = i + 0.5f; float ax = c1 + ii*0.7548777f, ay = c2 + ii*0.5698403f; ax -= floor(ax); ay -= floor(ay);
       float3 d; float m; cam_ray(c, x+ax, y+ay, d, m); mm = m; Hit h; h.ok = false;
       cif (m > 0) {
         trace(sc, mk3(0,0,0), d, 1e-3f, 1e6f, h);
         cif (h.ok) {
-          cov += inv; Surf s; surface(g,h,mk3(0,0,0),d,pix,s); float3 V = d*-1.f; float3 Po = s.P + s.Ng*max(1e-3f, h.t*2e-5f);
+          cov += 1.f; Surf s; surface(g,h,mk3(0,0,0),d,pix,s); float3 V = d*-1.f; float3 Po = s.P + s.Ng*max(1e-3f, h.t*2e-5f);
           float3 S = mk3(w->sun[0],w->sun[1],w->sun[2]); float3 T0,B0; basis(S,T0,B0); float b1 = c3 + ii*0.8191725f, b2 = c4 + ii*0.6710436f; b1 -= floor(b1); b2 -= floor(b2);
           float vis = 0; cif (w->sunI > 0 && dot3(s.Ng,S) > 0 && dot3(s.N,S) > 0) { float rr = w->sunr*sqrt(b1); float ss,cc; sincos(TWOPI*b2,&ss,&cc); vis = select(occluded(sc,Po,norm3(S+T0*(rr*cc)+B0*(rr*ss)),1e-3f,1e4f),0.f,1.f); }
           float3 o = sunlit(w,s,V,vis) + s.em;
@@ -162,7 +161,8 @@ export void mesh_tile(const uniform Cam * uniform c, uniform RTCScene sc, const 
             float3 L1 = env(w,sky,earth,s.N,1.2f); float3 rd0 = d - s.N*(2*dot3(d,s.N)); float3 L2 = env(w,sky,earth,rd0,max(s.rough,0.15f)); float3 kd = s.col*(1-s.metal); o = o + mk3(kd.x*L1.x+s.F0.x*L2.x, kd.y*L1.y+s.F0.y*L2.y, kd.z*L1.z+s.F0.z*L2.z);
           } else {
           // diffuse bounce
-          cif (s.metal < 0.99f) {
+          if (any(s.metal >= 0.55f)) { cif (s.metal >= 0.55f && s.metal < 0.995f) { float3 L = env(w,sky,earth,s.N,1.2f); float kk = (1-s.metal)*0.7f; o = o + mk3(s.col.x*L.x*kk, s.col.y*L.y*kk, s.col.z*L.z*kk); } }   // metals: the small diffuse part needs no ray
+          cif (s.metal < 0.55f) {
             float3 T1,B1; basis(s.N,T1,B1); float r = sqrt(u1); float ss,cc; sincos(TWOPI*u2,&ss,&cc); float3 wd = norm3(T1*(r*cc)+B1*(r*ss)+s.N*sqrt(max(1-u1,0.f))); Hit h2; trace(sc,Po,wd,1e-3f,1e4f,h2); float3 L;
             cif (h2.ok) L = shade2(sc,g,w,sky,earth,h2,Po,wd,0.02f); else L = env(w,sky,earth,wd,0.5f);
             L = tame(L, 0.30f); float3 k = s.col*(1-s.metal); o = o + mk3(k.x*L.x,k.y*L.y,k.z*L.z);
@@ -173,10 +173,12 @@ export void mesh_tile(const uniform Cam * uniform c, uniform RTCScene sc, const 
             Hit h2; trace(sc,Po,rd,1e-3f,1e4f,h2); float3 L; cif (h2.ok) L = shade2(sc,g,w,sky,earth,h2,Po,rd,pix+s.rough*0.2f); else L = env(w,sky,earth,rd,a*0.6f);
             L = tame(L, 0.16f); o = o + mk3(F.x*L.x,F.y*L.y,F.z*L.z); }
           }
-          o = mk3(min(o.x,16.f),min(o.y,16.f),min(o.z,16.f)); sum = sum + o*inv;
+          o = mk3(min(o.x,16.f),min(o.y,16.f),min(o.z,16.f)); sum = sum + o; lm = (0.3f*o.x + 0.6f*o.y + 0.1f*o.z); lm = lm/(1.f + 0.35f*lm);
         }
       }
+      lo = min(lo, lm); hi = max(hi, lm); }
     }
+    { float ic = 1.f/max(cnt, 1.f); cov *= ic; sum = sum*ic; }
     cif (cov > 0) { int o = y*c->W + x; 
       #pragma ignore warning(perf)
       R[o] = (R[o]*(1-cov) + sum.x*expo)*mm;

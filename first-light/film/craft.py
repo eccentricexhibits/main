@@ -256,6 +256,14 @@ def ariane():
         for z in (5.2, 28.9): M.add("a5", "band", xf(box((0, 0, 0), (.9, .35, .35)), np.eye(3), (s_*2.95, 0, z)))
         for z in (9.7, 14.9, 20.1): add("core", [(1.527, z-.04), (1.55, z-.03), (1.55, z+.03), (1.527, z+.04)], x)
     k = list(mt); _C2["ariane"] = fl.Model(M.objs(k), [mt[q] for q in k]); return _C2["ariane"]
+def roman():
+    """The Nancy Grace Roman Space Telescope as launched, from NASA's printable model (metres; +x along the line of sight, +z towards the Sun). Materials are assigned by place and direction."""
+    if "roman" in _C2: return _C2["roman"]
+    b = open(fl.SCR+"/assets/romanweb/roman.stl", "rb").read(); n = int(np.frombuffer(b[80:84], "<u4")[0]); d = np.frombuffer(b[84:84+50*n], np.dtype([("n", "<f4", 3), ("v", "<f4", (3, 3)), ("a", "<u2")])); v = d["v"].astype(np.float64); e = np.cross(v[:, 1]-v[:, 0], v[:, 2]-v[:, 0]); a = np.linalg.norm(e, axis=1); k = a > 1e-9; v, N = v[k], e[k]/a[k][:, None]; c = v.mean(1)
+    mt = {"cells": fl.mat((.010, .016, .055), .35, .16, 0, 1., kind=3, col2=(.085, .095, .14), p0=.16), "blanket": fl.mat((.70, .70, .72), .15, .5, .010, 2.5, kind=1), "white": fl.mat((.80, .80, .79), 0, .45), "ring": fl.mat((.46, .47, .50), .85, .35), "foil": fl.mat((.74, .72, .70), .88, .24, .020, 2.6, kind=1), "amber": fl.mat((.80, .46, .16), .88, .26, .022, 3.0, kind=1), "dark": fl.mat((.030, .030, .034), .3, .42, .012, 2.2, kind=1), "black": fl.mat((.006, .006, .007), 0, .7)}; name = list(mt); m = np.full(len(v), name.index("foil")); put = lambda q, w: m.__setitem__(q, name.index(w)); x, y, z = c.T; ax = c-np.array([0, 0, -36.]); ax[:, 0] = 0; inward = (N*ax).sum(1) < 0
+    top = z > -3.2; put(top, "white"); put(top & (N[:, 2] < -.5), "blanket"); put(top & (N[:, 2] > .97) & (z > -1.2), "cells"); put((np.abs(N[:, 1]) > .55) & ~top & (x > -46) & (x < 8) & (z < -34), "white"); put(~top & (x > -80) & (x < -52), "amber"); front = (x > 66) & ~top; put(front, "dark"); put(front & inward, "black"); put((x > 58) & (N[:, 0] > .8) & ~top, "black"); aft = x < -80; put(aft & ~top, "ring"); put((x < -80) & ((z > 1.2) | (x < -101)), "white")
+    s = 12.8/215.; P = ((v-np.array([10., 0, -32.]))*s).reshape(-1, 3).astype(np.float32); key = np.round(v.reshape(-1, 3), 3); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel(); W = np.repeat(e[k], 3, 0); S = np.zeros((inv.max()+1, 3)); np.add.at(S, inv, W); S = S[inv]; S /= np.maximum(np.linalg.norm(S, axis=1, keepdims=True), 1e-12); F = np.repeat(N, 3, 0); flat = (S*F).sum(1) < .80; S[flat] = F[flat]        # smooth where surfaces curve, crisp at edges
+    _C2["roman"] = fl.Model([("roman", P, S.astype(np.float32), np.arange(len(P)).reshape(-1, 3), m)], [mt[q] for q in name]); return _C2["roman"]
 def suit():
     """Spacesuit (metres; +y head, +z back)."""
     if "suit" in _C2: return _C2["suit"]
