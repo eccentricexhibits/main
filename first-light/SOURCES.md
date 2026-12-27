@@ -12,6 +12,7 @@ Everything goes into a work folder, `first-light/work/` (or set `FL_WORK`). Path
 | `assets/cat/hip.tsv`, `tyc.tsv`, `uvudf.tsv` | VizieR catalogues I/239 (Hipparcos), I/259 (Tycho-2) and J/AJ/150/31 (UVUDF); run `tools/catalogues.sh` |
 | `assets/moon/color_16k.tif`, `ldem_64.tif` | https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004700/a004720/lroc_color_poles_16k.tif and `.../ldem_64_uint.tif` |
 | `assets/earth/t/` | NASA GIBS (VIIRS true colour, Black Marble); fetched by `film/prep_earth.py` |
+| `assets/earth/n20/` | NASA GIBS, the same days seen by the sister satellite NOAA-20; `film/joins.py` uses it to cover the straight lines where one satellite's passes meet |
 | `assets/hls/cape/` | NASA GIBS, Harmonized Landsat Sentinel-2, 27 February 2023; fetched by `tools/landsat.py` |
 | `assets/img/pillars_hst.tif` | https://esahubble.org/media/archives/images/original/heic1501a.tif |
 | `assets/img/hudf.tif` | https://esahubble.org/media/archives/images/original/heic0611b.tif |
@@ -53,7 +54,7 @@ Needs Linux, a processor with AVX-512, Python 3 with numpy, scipy, opencv, sound
 1. `engine/build.py` compiles the renderer.
 2. `tools/sky.py` and the `film/prep_*.py` scripts turn the raw material into textures.
 3. `audio/score.py`, `audio/mixer.py` and `audio/sound.py` make the music and the mixes. `audio/subtitles.py` writes the subtitles.
-4. `film/film.py render wide` (or `imax`, `dome`) renders the picture in ten-second pieces. It carries on where it stopped. `film/film.py join wide` puts the pieces together.
+4. `film/film.py farm wide` (or `imax`, `dome`) renders the picture in ten-second pieces, one worker per processor core (about 3 GB of memory each; `farm wide 2` starts two). It carries on where it stopped. `film/film.py join wide` puts the pieces together.
 5. `deliver.py wide` adds sound, subtitles and chapters.
 
 To check a change quickly: `film/film.py frame wide 60 test.png .25` renders one frame, and `tools/preview.py` a small version of the whole film.

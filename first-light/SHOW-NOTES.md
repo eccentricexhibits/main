@@ -29,9 +29,9 @@ The film is computer animation built on real data and real pictures. Where somet
 | 0:30 | Flight to Andromeda | Measured star distances; Local Group Survey photograph | Edges missing from the photograph were filled in and foreground stars removed |
 | 0:50 | Earth at night | NASA city lights | |
 | 1:40 | Launch of Discovery | NASA Shuttle model; satellite photographs of Cape Canaveral from 2023 | The coast is shown as it looks today |
-| 2:09 | Hubble released | NASA Hubble model | The model carries the rigid solar panels fitted later. In 1990 they were flexible |
+| 2:09 | Hubble released | NASA Hubble model; satellite pictures of the Earth | The model carries the rigid solar panels fitted later. In 1990 they were flexible. The clouds are those of a day in April 2020 |
 | 2:48 | The faulty mirror | Correct optics | The error in the mirror's shape is greatly exaggerated, as the caption says |
-| 2:59 | The repair | NASA models | |
+| 2:59 | The repair | NASA models; satellite pictures of the Earth | The clouds are those of a day in December 2021 |
 | 3:12 | Focus, and galaxy M100 | A star as Hubble saw it before and after; two Hubble pictures of M100 | The recording is from the first night, when the target was a single star. The sharp M100 picture was taken by a later camera, in 2009 |
 | 3:26 | Jupiter and Saturn | Hubble (OPAL) and Cassini maps | The comet scars are a reconstruction |
 | 3:45 | Pillars of Creation (visible light) | Hubble picture | Depth is an artistic estimate |
@@ -39,7 +39,7 @@ The film is computer animation built on real data and real pictures. Where somet
 | 4:37 | Hubble Ultra Deep Field | 4,108 galaxies placed by their measured distances | Outside Hubble's real frame the same galaxies are dealt out again |
 | 5:16 | Stretched light | The real stretching ratio, about eightfold | |
 | 5:41 | Launch of Webb | Ariane 5 model | |
-| 5:52 | Webb leaves its rocket; unfolding | NASA Webb model, in the true order of steps | Two weeks pass in thirty seconds, in softer light than sunlight in space |
+| 5:52 | Webb leaves its rocket; unfolding | NASA Webb model, in the true order of steps; the Earth and its clouds as satellites saw them that same day, 25 December 2021 | Two weeks pass in thirty seconds, in softer light than sunlight in space |
 | 7:00 | Webb's First Deep Field | Webb picture, cut into separate objects | Beyond its edges it continues into another real Webb field |
 | 7:20 | Pillars of Creation (infrared) | Webb picture, lined up with Hubble's | Depth is an artistic estimate |
 | 7:44 | Cosmic Cliffs | Webb picture | Depth is an artistic estimate. On the dome the sky continues above the picture. The bright star there is drawn at the point where the light spikes that enter the picture's top edge meet |
