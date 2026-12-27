@@ -6,7 +6,7 @@ import sys, os, subprocess, json
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE+"/engine")
 import fl
 OUT = os.environ.get("FL_OUT", fl.SCR+"/out"); FIN = OUT+"/final"; AU = OUT+"/audio"
-NAME = {"wide": "first-light_16x9_2160p24", "imax": "first-light_imax_143_24", "dome": "first-light_fulldome_4k30"}; LIGHT = {"wide": ("first-light_16x9_1080p24", "1920:1080", 19), "imax": ("first-light_imax_143_2k24", "2048:1432", 21.5), "dome": ("first-light_fulldome_2k30", "2048:2048", 24.5)}; TWIN = {"dome": 27.5}      # its web copy is made from the master too, in the same go: moving stars cost it so many bits that a copy of a copy would show
+NAME = {"wide": "first-light_16x9_2160p24", "imax": "first-light_imax_143_24", "dome": "first-light_fulldome_4k30"}; LIGHT = {"wide": ("first-light_16x9_1080p24", "1920:1080", 19), "imax": ("first-light_imax_143_2k24", "2048:1432", 21.5), "dome": ("first-light_fulldome_2k30", "2048:2048", 23.5)}; TWIN = {"dome": 26.7}      # its web copy is made from the master too, in the same go: moving stars cost it so many bits that a copy of a copy would show
 CHAPTERS = [(0, "Looking into the past"), (49.6, "Above the air"), (99.6, "Discovery"), (159.2, "The flaw"), (179, "The repair"), (205.6, "What Hubble saw"), (276.8, "The deep field"), (316, "Stretched light"), (340.6, "Webb leaves Earth"), (364.8, "The unfolding"), (419.8, "Webb's first light"), (464.2, "Cosmic Cliffs"), (488.6, "Other worlds"), (508.6, "The most distant galaxy"), (524.6, "Today"), (541, "Where gold comes from"), (566.2, "Credits")]
 def run(*a): print(" ".join(a)[:300], flush=True); subprocess.run(a, check=True)
 def meta(a=0, b=600):
@@ -67,7 +67,7 @@ def pieces(f, wait=False):
         while not os.path.exists(i): assert wait, ("not rendered yet", k); time.sleep(5)
         def h264(tag, q, rate, buf, g, x, o): return ["-map", tag, "-c:v", "libx264", "-threads", os.environ.get("FL_THREADS", "0"), "-preset", "medium", "-crf", str(q), "-profile:v", "high", "-maxrate", rate, "-bufsize", buf, "-g", g, "-x264-params", "aq-mode=3:aq-strength=0.9"+x, "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-f", "matroska", o+".part"]
         size = f"scale={s}:flags=lanczos+accurate_rnd+full_chroma_int,format=yuv420p"; o2 = f"{OUT}/{f}_web/s{k:03d}.mkv"; two = f in TWIN
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", "1", "-i", i, "-filter_complex", f"[0:v]{size}"+(",split[a][b]" if two else "[a]"), *h264("[a]", q, "16M", "24M", "120", ":deblock=-1,-1", o), *(h264("[b]", TWIN[f], "12M", "18M", "300", "", o2) if two else [])], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-threads", "1", "-i", i, "-filter_complex", f"[0:v]{size}"+(",split[a][b]" if two else "[a]"), *h264("[a]", q, "16M", "24M", "300" if two else "120", ":deblock=-1,-1", o), *(h264("[b]", TWIN[f], "12M", "18M", "300", "", o2) if two else [])], check=True)
         if two: os.replace(o2+".part", o2)
         os.replace(o+".part", o); print(time.strftime("%H:%M:%S"), f, k, f"{os.path.getsize(o)/1e6:.1f} MB"+(f", web {os.path.getsize(o2)/1e6:.1f} MB" if two else ""), flush=True)
     todo = [k for k in range(60) if not os.path.exists(f"{d}/s{k:03d}.mkv")]; todo.sort(key=lambda k: not os.path.exists(f"{OUT}/{f}/s{k:03d}.mkv"))
