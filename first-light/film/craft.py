@@ -92,6 +92,85 @@ def hubble_mesh():
     # aperture door, hinge at +y edge of the light shield; closed pose lies on z = L
     add("mli", lathe([(0, .035), (R2-.01, .035), (R2+.01, .02), (R2+.01, -.0), (R2-.01, -.015)], 160), "door"); add("black", lathe([(R2-.02, -.016), (0, -.016)], 120), "door"); add("frame", box((0, R2+.05, 0), (.5, .16, .10)), "door"); [add("mli_tape", box((0, y, .037), (2*math.sqrt(max(R2**2-y*y, .01))-.1, .05, .006)), "door") for y in (-1., -.5, 0, .5, 1.)]
     return M
+WEBB_MATS = {"gold": fl.mat((1.0, .70, .24), 1.0, .012), "goldback": fl.mat((.16, .12, .07), .5, .4), "black": fl.mat((.022, .021, .024), .0, .55, .02, 3.0, kind=1), "kapton": fl.mat((.42, .27, .33), .75, .30, .020, 3.2, kind=1), "strut": fl.mat((.035, .036, .040), .1, .34), "silver": fl.mat((.86, .86, .88), .88, .15, .0018, .9, kind=1), "pink": fl.mat((.74, .47, .58), .90, .20, .0025, .9, kind=1), "blue": fl.mat((.36, .44, .54), .8, .35), "white": fl.mat((.66, .66, .64), 0, .5), "grey": fl.mat((.26, .26, .27), .5, .42), "cell": fl.mat((.012, .020, .075), .35, .16, kind=3, col2=(.40, .37, .30), p0=.09), "sm": fl.mat((1.0, .70, .24), 1.0, .012)}
+def seg_map(a0, b0, a1, b1):
+    """Affine map carrying the planar segment a0-b0 onto a1-b1 (rotation about z plus axial stretch)."""
+    a0, b0, a1, b1 = [np.array([*q, 0.]) for q in (a0, b0, a1, b1)]; d0 = b0-a0; d1 = b1-a1; k = np.linalg.norm(d1)/np.linalg.norm(d0); u0 = d0/np.linalg.norm(d0); th = math.atan2(d1[1], d1[0])-math.atan2(d0[1], d0[0]); A = rotm((0, 0, 1), th)@(np.eye(3)+(k-1)*np.outer(u0, u0)); return A, a1-A@a0
+class Webb:
+    """NASA's model, regrouped so the real unfolding can be played. +x is where the telescope looks, -y is towards the Sun."""
+    H = np.array([1.30, 3.45]); S = np.array([8.35, 6.33]); T = np.array([1.12, 10.24]); Q = np.array([8.30, 6.80]); FH = (1.95, 1.45); AH = (-1.95, 1.50); FL = (-10.50, 4.41); ctr = np.array([0.0, 4.6, 0.0])
+    G = ["bus", "tel", "wingp", "wingm", "sm", "topa", "topb", "fwd", "aft", "flap"]+[f"b{q}{k}" for q in "pm" for k in range(6)]
+    def __init__(s):
+        import scipy.sparse as sp
+        P = pickle.load(open(MODELS+"jwst_a.pkl", "rb")); M = Mesh(); s.mem = {}; mt = list(WEBB_MATS); E = (s.T+s.Q)/2; s.E0 = E
+        for p in P:
+            n = p["name"].split(":")[-1] if "poly" in p["name"] else p["name"].split(":", 1)[-1]; v = np.asarray(p["v"], float); nn = np.asarray(p["n"], float); f = np.asarray(p["f"], np.int64); c = p["col"]; lo, hi = v.min(0), v.max(0); m = (lo+hi)/2
+            if n.startswith("poly_p"): l = int(n.split("_l")[1][0]); s.mem[(l, n.endswith("bot"))] = (v, f); continue
+            if n.startswith(("aft_flap", "flap_hinge")) and lo[0] < -12: continue
+            col = np.asarray(c, float)[:3] if c is not None else np.array([40., 40, 40]); isq = n.startswith("mirror") and n[6:7].isdigit()
+            mat = "gold" if isq and n.endswith("b") else "goldback" if isq else "white" if col.min() > 120 else "kapton" if abs(col-[38.25, 26.8, 30.6]).max() < 1.5 or abs(col-[30.6, 26.8, 38.25]).max() < 1.5 else "black" if abs(col-[27.6, 25.5, 31.9]).max() < 1.5 or col.max() < 26 else "blue" if abs(col-[42.6, 59.7, 76.5]).max() < 2 or abs(col-[53.5, 65, 76.5]).max() < 2 else "grey"
+            if "arm" in n and hi[0] > 1.0: mat = "strut"
+            if isq and mat == "gold": nn = norm(np.stack([1+0*v[:, 0], -(v[:, 1]-6.27)/15.9, -v[:, 2]/15.9], -1))
+            if "arm" in n and hi[0] > 1.5:   # split the secondary-mirror tripod
+                q = v[f].mean(1); d = s.Q-s.T; L = np.linalg.norm(d); u = d/L; w = q[:, :2]-s.T; al = w@u; pe = np.abs(w[:, 0]*u[1]-w[:, 1]*u[0]); top = (pe < .42) & (np.abs(q[:, 2]) < .14) & (al < L-.25) & (al > -.2); g = np.where(top, np.where(al < L/2, 5, 6), 4)
+                for k in (4, 5, 6):
+                    if (g == k).any(): M.add(s.G[k], mat, (v, nn, f[g == k]))
+                continue
+            if n.startswith("mboom"):
+                q = "p" if m[2] > 0 else "m"; az = np.abs(v[:, 2]); k = 0 if "base" in n or "lock" in n or az.min() < 1.0 and az.max() < 2.1 else 5 if "spred" in n or "cap" in n or "mts" in n else min(5, max(1, int(round((az.mean()-1.9)/1.08+.5)))); g = f"b{q}{k}"
+            elif isq and abs(m[2]) > 2 or n.startswith("wing"): g = "wingp" if m[2] > 0 else "wingm"
+            elif n.startswith(("aft_flap", "flap_hinge")) and hi[0] < -10.45: g = "flap"
+            elif lo[0] > 1.9 and m[1] < 2.6: g = "fwd"
+            elif hi[0] < -1.75 and lo[1] > 1.2: g = "aft"
+            elif lo[1] > 1.84 and abs(m[0]) < 3: g = "tel"
+            else: g = "bus"
+            M.add(g, mat, (v, nn, f))
+            if n.startswith(("aft_flap", "flap_hinge")) and lo[2] > .37: M.add("flap", mat, (v*[1, 1, -1], nn*[1, 1, -1], f[:, ::-1]))
+        # secondary mirror: gold face towards the primary, dark housing behind
+        Ry = rotm((0, 1, 0), -math.pi/2); sm = lathe([(r, .012-.02*(r/.37)**2) for r in np.linspace(0, .37, 14)], 72); M.add("sm", "sm", xf((sm[0], sm[1]*np.sign(sm[1][:, 2:3]+1e-9), sm[2]), Ry, (8.28, 6.33, 0))); M.add("sm", "goldback", xf(lathe([(0, 0), (.40, 0), (.40, .10), (.30, .34), (0, .36)], 64), rotm((0, 1, 0), math.pi/2), (8.30, 6.33, 0)))
+        s.lay = []
+        for l in range(1, 6): v, f = s.mem[(l, False)]; s.lay.append(v)
+        F = s.mem[(1, False)][1]; s.F = F; nf = len(F); s.Sp = sp.csr_matrix((np.ones(3*nf), (F.T.ravel(), np.tile(np.arange(nf), 3))), shape=(len(s.lay[0]), nf))
+        obj = M.objs(mt); s.names = [o[0] for o in obj]; ix = {m: i for i, m in enumerate(mt)}; s.nm = len(obj)
+        for l in range(5): v = s.lay[l]; obj.append((f"L{l}", v, 0*v+[0, 1, 0], F, np.full(nf, ix["silver"])))
+        for l in range(2): v = s.lay[l]-[0, .006, 0]; obj.append((f"P{l}", v, 0*v+[0, -1, 0], F, np.full(nf, ix["pink"])))
+        s.M = fl.Model(obj, [WEBB_MATS[k] for k in mt], dynamic=True); s.key = None
+    def membranes(s, bp, bm, ten, fw, af):
+        """bp, bm: mid-boom extension on each side; ten: tension of the five layers; fw, af: pallet angles in radians."""
+        base = s.lay[0]; z0 = base[:, 2]; g = .88; out = []
+        for l in range(5):
+            v = s.lay[l].copy(); az = np.abs(v[:, 2]); e = np.where(v[:, 2] > 0, bp, bm); sc = .035+.965*e; za = np.where(az < g, az, g+(az-g)*sc); t = float(ten[l]); loose = 1-t
+            y = base[:, 1]+.035*l+(v[:, 1]-base[:, 1]-.035*l)*t; x = v[:, 0]; w = np.clip((az-g)/.6, 0, 1); ph = 1.7*l
+            fold = (1-e)**.6*.15*np.sin(az*2*math.pi/.62+.4*np.sin(x*1.3)+.3*ph); slack = loose*np.clip(e*1.6-.25, 0, 1)*(.13*np.sin(1.05*x+ph)*np.sin(.85*az+.6*ph)+.05*np.sin(2.7*x-1.9*az+ph)+.018*np.sin(7.1*az+2.2*x+ph))*np.clip((7.2*(1-np.abs(x)/10.4)-az)/1.2, 0, 1)
+            v[:, 0] = x; v[:, 1] = y+w*(fold+slack); v[:, 2] = np.sign(v[:, 2])*za
+            for (hx, hy), sg, a in ((s.FH, 1, fw), (s.AH, -1, -af)):
+                if abs(a) > 1e-4: q = np.clip((sg*(v[:, 0]-hx)+.25)/.5, 0, 1); q = q*q*(3-2*q); c, n_ = np.cos(a*q), np.sin(a*q); dx, dy = v[:, 0]-hx, v[:, 1]-hy; v[:, 0], v[:, 1] = hx+c*dx-n_*dy, hy+n_*dx+c*dy
+            a, b, c = v[s.F[:, 0]], v[s.F[:, 1]], v[s.F[:, 2]]; n = s.Sp@np.cross(b-a, c-a); n /= np.linalg.norm(n, axis=1, keepdims=True)+1e-12; n *= np.where(n[:, 1:2] < 0, -1., 1.) if abs(fw)+abs(af) < .1 and min(bp, bm) > .5 else 1.; out.append((v, n))
+        return out
+    def pose(s, R, t, tower=1., wings=(1., 1.), sm=1., pal=(1., 1.), booms=(1., 1.), ten=(1.,)*5, flap=1., vis=None):
+        fw, af = (1-pal[0])*88*D2R, (1-pal[1])*68*D2R; key = (round(booms[0], 5), round(booms[1], 5), tuple(np.round(ten, 5)), round(fw, 5), round(af, 5))
+        if key != s.key:
+            L = s.membranes(booms[0], booms[1], ten, fw, af); s.key = key
+            for l in range(5): s.M.reshape(s.nm+l, *L[l])
+            for l in range(2): s.M.reshape(s.nm+5+l, L[l][0]-L[l][1]*.006, -L[l][1])
+        up = np.array([0, -1.22*(1-tower), 0]); l = np.tile(np.eye(3, 4), (s.M.n, 1, 1))
+        def about(Q, h): h = np.array(h, float); return Q, h-Q@h
+        for i, g in enumerate(s.names):
+            A, b = np.eye(3), np.zeros(3)
+            if g in ("wingp", "wingm"): k = 0 if g == "wingp" else 1; q = -1 if k == 0 else 1; A, b = about(rotm((0, 1, 0), q*(1-wings[k])*104*D2R), (.62, 0, -q*1.70))
+            if g in ("sm", "topa", "topb"):
+                th = (1-sm)*66*D2R; Rz = rotm((0, 0, 1), th); h = np.array([*s.H, 0]); q = (Rz@(np.array([*s.Q, 0])-h)+h)[:2]
+                if g == "sm": A, b = Rz, h-Rz@h
+                else:
+                    d = q-s.T; L = np.linalg.norm(d); a = np.linalg.norm(s.E0-s.T); hh = math.sqrt(max(a*a-L*L/4, 0)); pn = np.array([d[1], -d[0]])/L; e = (s.T+q)/2+pn*hh; k = float(fl.smooth(0, .35, sm)); e = np.array([1.75, 6.4])*(1-k)+e*k; A, b = seg_map(s.T, s.E0, s.T, e) if g == "topa" else seg_map(s.E0, s.Q, e, q)
+            if g in ("tel", "wingp", "wingm", "sm", "topa", "topb"): b = b+up
+            if g == "fwd": A, b = about(rotm((0, 0, 1), fw), (*s.FH, 0))
+            if g in ("aft", "flap"):
+                A, b = about(rotm((0, 0, 1), -af), (*s.AH, 0))
+                if g == "flap": A2, b2 = about(rotm((0, 0, 1), -(1-flap)*150*D2R), (*s.FL, 0)); A, b = A@A2, A@b2+b
+            if g[0] == "b" and g[1] in "pm": e = booms[0] if g[1] == "p" else booms[1]; k = int(g[2]); b = np.array([0, 0, (-1 if g[1] == "p" else 1)*(1-e)*max(0., 1.08*k-.15)])
+            l[i, :, :3] = A; l[i, :, 3] = b
+        l[:, :, 3] -= s.ctr; s.M.pose(R, t, l, vis); return s.M
 _CR = {}
 class Hubble:
     """Body axis +z looks out of the telescope. Solar arrays turn about x (sa, degrees); door angle in degrees (0 closed, 105 open)."""
@@ -103,5 +182,5 @@ class Hubble:
             if n == "door": Q = rotm((1, 0, 0), -door*D2R); h = np.array([0, 1.60, 0.0]); l[i, :, :3] = Q; l[i, :, 3] = np.array([0, 0, 13.04])+h-Q@h
         l[:, :, 3] -= s.ctr; s.M.pose(R, t, l, vis); return s.M
 def get(name):
-    if name not in _CR: _CR[name] = {"hubble": Hubble}[name]() if name in ("hubble",) else globals()[name]()
+    if name not in _CR: _CR[name] = {"hubble": Hubble, "webb": Webb}[name]()
     return _CR[name]

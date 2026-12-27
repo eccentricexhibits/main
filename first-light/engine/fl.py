@@ -162,7 +162,7 @@ class Model:
         L.fl_model_xf(C.c_void_p(s.h), P(s.xf), P(s.vis, C.c_int)); return s
     def reshape(s, o, verts, normals): a, b = s.vb[o], s.vb[o+1]; s.V[a:b] = verts; s.N[a:b] = normals; L.fl_model_rebuild(C.c_void_p(s.h), o)
     def draw(s, fr, c, w, sky, earth, expo=1.0):
-        g = Geo(); g.V, g.N, g.P0, g.I, g.mid, g.pbase, g.xf = (a.ctypes.data for a in (s.V, s.N, s.P0, s.I, s.mid, s.pb, s.xf)); g.mats = C.addressof(s.mats); return L.fl_model_draw(C.byref(c), C.c_void_p(s.h), C.byref(g), C.byref(w), C.byref(sky), C.byref(earth), *fr.ch, C.c_float(expo))
+        g = Geo(); g.V, g.N, g.P0, g.I, g.mid, g.pbase, g.xf = (a.ctypes.data for a in (s.V, s.N, s.P0, s.I, s.mid, s.pb, s.xf)); g.mats = C.addressof(s.mats); return L.fl_model_draw(C.byref(c), C.c_void_p(s.h), C.byref(g), C.byref(w), C.byref(sky), C.byref(earth if earth is not None else sky), *fr.ch, C.c_float(expo))
 def world(sun, sunI=3.0, sunc=(1, 0.97, 0.92), sunr=0.0047, spp=6, frame=0, fill=(0, 0, 0), skyk=0.0, lobes=(), Ec=None, EM=None, Eamb=1.0):
     w = World(); w.sun[:] = norm(sun); w.sunI = sunI; w.sunc[:] = sunc; w.sunr = sunr; w.spp = spp; w.frame = frame; w.fill[:] = fill; w.skyk = skyk; w.skyM[:] = np.eye(3).ravel(); w.Er = 6371.
     if Ec is not None: w.Ec[:] = Ec; w.EM[:] = np.asarray(EM).ravel(); w.Eon = 1; w.Eamb = Eamb

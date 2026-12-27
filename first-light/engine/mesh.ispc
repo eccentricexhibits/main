@@ -69,7 +69,7 @@ static noinline void surface(const uniform Geo * uniform g, const Hit &h, float3
           unsigned int h2 = hh*2654435761u; float3 tt = mk3((h2 & 255)/127.5f-1.f, ((h2>>8) & 255)/127.5f-1.f, ((h2>>16) & 255)/127.5f-1.f);
           bool nr = dd < d1; d2 = select(nr, d1, min(d2,dd)); d1 = select(nr, dd, d1); bt = sel3(nr, tt, bt);
         }
-        float ed = sqrt(d2) - sqrt(d1); tl = tl + bt*(oc == 0 ? 0.62f : 0.38f); cre = min(cre, sstep(0.f, 0.07f + pix*dist*f*fs*1.5f, ed)*0.35f + 0.65f);
+        float ed = sqrt(d2) - sqrt(d1); tl = tl + bt*(oc == 0 ? 0.55f : 0.30f); cre = min(cre, sstep(0.f, 0.07f + pix*dist*f*fs*1.5f, ed)*0.10f + 0.90f);
       }
       float n0 = noise3(q.x*.5f,q.y*.5f,q.z*.5f); float3 bil = mk3(noise3(q.x*.5f+e,q.y*.5f,q.z*.5f)-n0, noise3(q.x*.5f,q.y*.5f+e,q.z*.5f)-n0, noise3(q.x*.5f,q.y*.5f,q.z*.5f+e)-n0)*(0.35f/e);
       float3 gr = (tl + bil)*(amp*4.f); n = norm3(n - (gr - n*dot3(gr,n))); float r0 = cre;
