@@ -34,36 +34,10 @@ def glare(fr, cam, d, power=1.0, size=1.0, tint=(1, .93, .82), rays=1.0, disc=0.
 def local(lst, lat): u = radec(lst, lat); n = norm(UP-(UP@u)*u); return np.stack([np.cross(n, u), n, u], 1)      # columns east, north, up
 def lathe_at(c, prof, seg=24): return xf(lathe(prof, seg), np.eye(3), c)
 def sphere(c, r, seg=20): return lathe_at(c, [(max(r*math.sin(t), 1e-4), -r*math.cos(t)) for t in np.linspace(0, math.pi, 12)], seg)
-FIRES = np.array([(-4.6, 12.2, 9.02), (4.6, 12.2, 9.02), (0, 6.3, 9.9)])      # two fire bowls, and the light in the doorway
-def caracol():
-    import craft; M = Mesh(); rs = np.random.RandomState(8); st = "stone"; add = lambda m, g: M.add("site", m, g)
-    def slab(c, s, chip=0.0): add(st, box(c, s))
-    for k in range(5): q = 1-.028*k; slab((0, 0, .6+1.2*k), (52*q, 64*q, 1.2))                       # great stepped platform
-    for k in range(18): slab((0, 32.4-.33*k+5.6, .165+.33*k), (13, .8, .33))                              # stair towards the viewer
-    for s in (-1, 1): slab((s*7.1, 34.2, 2.9), (1.1, 7.4, 1.0)); 
-    slab((0, 0, 6.6), (24, 26, 1.2)); slab((0, 0, 7.6), (22.6, 24.4, .9))
-    for k in range(8): slab((0, 13.2-.34*k+2.2, 6.15+.24*k), (6.5, .7, .26))
-    z = 8.05; prof = [(5.75, z), (5.75, z+.35), (5.45, z+.4), (5.45, z+3.3), (5.95, z+3.45), (6.05, z+3.75), (5.75, z+3.9), (5.75, z+4.15), (6.05, z+4.3), (5.95, z+4.6), (5.5, z+4.7), (5.35, z+7.1), (5.7, z+7.2), (5.7, z+7.5), (5.2, z+7.6), (3.0, z+7.6)]; add(st, lathe(prof, 96))
-    n = 72; a = np.linspace(0, 2*math.pi, n+1); top = 3.4-1.9*np.clip(np.cos(a-1.9), -.2, 1)-.5*np.abs(np.sin(3.1*a+.4))-.35*rs.rand(n+1); top[-1] = top[0]; r = 2.75     # broken turret
-    for rr, sg in ((r, 1), (r-.8, -1)): P = np.stack([np.stack([rr*np.cos(a), rr*np.sin(a), 0*a+z+7.6], -1), np.stack([rr*np.cos(a), rr*np.sin(a), z+7.6+top], -1)]); N = np.stack([np.stack([np.cos(a), np.sin(a), 0*a], -1)]*2)*sg; add(st, grid(P, N))
-    P = np.stack([np.stack([r*np.cos(a), r*np.sin(a), z+7.6+top], -1), np.stack([(r-.8)*np.cos(a), (r-.8)*np.sin(a), z+7.6+top], -1)]); add(st, grid(P, np.broadcast_to([0, 0, 1.], P.shape)))
-    for t in (90, 0, 180, 270): A = rotm(UP, (t-90)*D2R); add("glow" if t == 90 else "dark", xf(box((0, 5.42, z+1.35), (1.25, .30, 2.3)), A)); [add(st, xf(box((sx*.80, 5.60, z+1.35), (.34, .34, 2.5)), A)) for sx in (-1, 1)]; add(st, xf(box((0, 5.62, z+2.62), (1.9, .34, .28)), A))
-    add("glow", xf(box((0, 2.70, z+9.0), (.50, .3, .62)), rotm(UP, -.12)))
-    for x, y, h in ((-8.7, 11.3, 1.68), (-9.7, 10.9, 1.60)): add("robe", xf(lathe([(.30, 0), (.27, .25), (.215, .75), (.225, 1.05), (.215, 1.30), (.13, 1.43), (.062, 1.47), (.062, 1.53)], 20), np.eye(3)*h/1.68, (x, y, z))); add("robe", sphere((x, y, z+1.625*h/1.68), .112*h/1.68))
-    for sx in (-1, 1): add(st, lathe_at((sx*4.6, 12.2, 8.05), [(.0, 0), (.34, 0), (.30, .5), (.46, .82), (.42, .86), (.0, .80)]))      # fire bowls
-    add("grass", grid(np.stack([np.stack([np.array([-1, 1.])*900, np.full(2, s*900.), np.zeros(2)], -1) for s in (-1, 1)]), np.broadcast_to([0, 0, 1.], (2, 2, 3))))
-    return M
-def ridge(seed, r, h, n=6000):
-    """Forest edge: rounded crowns of uneven height all round the horizon."""
-    rs = np.random.RandomState(seed); a = np.linspace(0, 2*math.pi, n); z = np.zeros(n)
-    for w, amp, m in ((9., 1.0, 260), (5., .85, 520), (2.2, .8, 1500)):
-        c = rs.rand(int(m*r/160))*2*math.pi; hh = h*amp*(.55+.45*rs.rand(len(c))**1.5); ww = w/r*(.7+.8*rs.rand(len(c)))
-        for q, k, s in zip(c, hh, ww): i0 = int((q-s)/(2*math.pi)*n); i = np.arange(i0, i0+int(2*s/(2*math.pi)*n)+2) % n; d = np.angle(np.exp(1j*(a[i]-q)))/s; z[i] = np.maximum(z[i], k*np.sqrt(np.clip(1-d*d, 0, 1)))
-    z += h*.035*rs.randn(n)*(z > 0); z[-1] = z[0]; P = np.stack([np.stack([r*np.cos(a), r*np.sin(a), np.full(n, -3.)], -1), np.stack([r*np.cos(a), r*np.sin(a), np.maximum(z, 0)+h*.42], -1)]); N = np.stack([np.stack([-np.cos(a), -np.sin(a), 0*a+.35], -1)]*2); N /= np.linalg.norm(N, axis=-1, keepdims=True); return grid(P, N)
+FIRES = np.array([(-4.6, 12.2, 9.02), (4.6, 12.2, 9.02), (0, 6.3, 9.9), (.02, 3.25, 16.95)])      # two fire bowls, and the light in the doorway and in the turret
 class Site:
-    def __init__(s):
-        mt = {"stone": fl.mat((.46, .42, .355), 0, .9, 0, 1., kind=6, p0=.40), "dark": fl.mat((.012, .011, .010), 0, .9), "glow": fl.mat((1., .42, .12), 0, .9, emis=.55), "robe": fl.mat((.09, .075, .06), 0, .95), "grass": fl.mat((.055, .065, .035), 0, .95, .05, .8), "t1": fl.mat((.020, .026, .016), 0, .95, .06, .5), "t2": fl.mat((.030, .036, .030), 0, .95), "t3": fl.mat((.048, .055, .060), 0, .95)}; M = caracol(); M.add("w1", "t1", ridge(3, 165, 9.5)); M.add("w2", "t2", ridge(4, 330, 13)); M.add("w3", "t3", ridge(5, 760, 20)); n = list(mt); s.M = fl.Model(M.objs(n), [mt[k] for k in n])
-        s.names = s.M.names
+    def __init__(s): import ruins; s.M = ruins.model(); s.names = s.M.names; s.g = s.M.mats[list(ruins.MATS).index("glow")]
+    def lit(s, on): s.g.emis = .30 if on else 0.; s.g.col[:] = (1., .42, .12) if on else (.010, .010, .010); return s      # fires within, or a dark, empty ruin
 def site():
     if "site" not in _T: _T["site"] = Site()
     return _T["site"]
@@ -83,7 +57,7 @@ def ground(fr, f, u):
     """u: seconds. One star, then thousands, above a stone observatory."""
     lst = 268+u*.10; Q = local(lst, LAT); az = {"wide": 183.5, "imax": 183., "dome": 187.}[f.name]+2.0*u/22; alt = {"wide": 15.0, "imax": 14.0, "dome": 20.}[f.name]+u*{"wide": .16, "imax": .16, "dome": 0.}[f.name]; d = lambda A, h: Q@np.array([math.sin(A*D2R)*math.cos(h*D2R), math.cos(A*D2R)*math.cos(h*D2R), math.sin(h*D2R)])
     look = d(az, alt); cam = rig(f, look, Q[:, 2], tilt={"dome": 20.}); b = fl.smooth(5.5, 14.0, u); vf = -1.2+fl.smooth(2.6, 13.5, u)**1.4*11.5; g0 = fl.smooth(3.5, 11.0, u); milkyway(fr, cam, 5.4*b, sat=1.15, floor=.004, tint=SKYTINT); stars(fr, cam, 1.0*fl.smooth(1.5, 5, u), vfade=vf, twinkle=.16, t=u); fr.sky(in_frame(cam, Q), hglow(), gain=.030*g0)
-    S = site(); eye = np.array([-6.0+.10*u, 92-.55*u, 1.8+.02*u]) if not f.dome else np.array([-6.5+.06*u, 27-.12*u, 7.75+.012*u]); S.M.pose(Q, -(Q@eye)); m = d(296, 33); fl_ = [1+.10*math.sin(9.1*u+2.1*i)+.08*math.sin(14.7*u+i)+.05*math.sin(23.3*u+3*i) for i in range(3)]; P = (FIRES-eye)@Q.T; g1 = fl.smooth(4.5, 10., u); lamps = [(P[i], .22 if i < 2 else .45, np.array([1., .43, .14])*(15. if i < 2 else 9.)*g1*fl_[i]) for i in range(3)]
+    S = site().lit(True); eye = np.array([-6.0+.10*u, 92-.55*u, 1.8+.02*u]) if not f.dome else np.array([-6.5+.06*u, 27-.12*u, 7.75+.012*u]); S.M.pose(Q, -(Q@eye)); m = d(296, 33); fl_ = [1+.10*math.sin(9.1*u+2.1*i)+.08*math.sin(14.7*u+i)+.05*math.sin(23.3*u+3*i) for i in range(4)]; P = (FIRES-eye)@Q.T; g1 = fl.smooth(4.5, 10., u); lamps = [(P[i], (.22, .22, .45, .12)[i], np.array([1., .43, .14])*(15., 15., 9., .75)[i]*g1*fl_[i]) for i in range(4)]
     w = fl.world(m, sunI=.20*g0, sunc=(.74, .88, 1.20), sunr=.02, spp=4, fill=(.0048*g0, .0062*g0, .0092*g0), skyk=2.2*b, bounces=0, frame=0, lamps=lamps); S.M.draw(fr, cam, w, fl.tex("milkyway"), None)
     for i in range(2):   # flames
         c = P[i]; D = np.linalg.norm(c); x = norm(np.cross(c, Q[:, 2])); z = Q[:, 2]; k = g1*fl_[i]; q = np.concatenate([quad_(c+z*(.10+.05*j), x*(.34-.09*j), z*(.55-.10*j)*(1+.12*math.sin(17*u+j+i)), (.5, .5, 1, 1), np.array([1., .40+.12*j, .10+.09*j])*1.5*k) for j in range(3)]+[quad_(c, x*4.2, z*4.2, (0, 0, .5, .5), np.array([1., .42, .13])*.085*k)]); fr.sprites(cam, q, fl.tex("fx"))

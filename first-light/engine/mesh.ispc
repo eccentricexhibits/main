@@ -54,6 +54,8 @@ static noinline float3 env(const uniform World * uniform w, const uniform Tex * 
   return o;
 }
 
+struct float2_ { float x, y; };
+inline unsigned int selu(bool c, unsigned int a, unsigned int b) { return (unsigned int)select(c, (int)a, (int)b); }
 inline float gauss(float x) { return sexp(-x*x); }
 inline float sqr7(float x) { return x*x; }
 inline float seam(float d, float w, float fw) { float s = w + fw*0.7f; return gauss(d/s)*min(1.f, 1.3f*w/s); }   // a dark joint w wide, averaged over the pixel
@@ -134,14 +136,32 @@ static noinline void surface(const uniform Geo * uniform g, const Hit &h, float3
     }
     col = col*max(k, 0.05f); float3 d3 = sel3(ax, dn, mk3(dn.y, dn.z, dn.x)); n = norm3(n + d3 - n*dot3(d3, n));
   } }
-  if (any(m.kind == 6)) { cif (m.kind == 6) { // coursed limestone: rows of cut blocks with worn joints, each stone its own tone and tilt
-    bool top = abs(gn.z) > 0.7f; float rr = sqrt(po.x*po.x+po.y*po.y); bool cyl = po.z > 8.0f && rr < 6.5f; UV2 uv; uv.a = select(top, po.x, select(cyl, satan2(po.y,po.x)*5.5f, po.x*(-gn.y) + po.y*gn.x)); uv.b = select(top, po.y, po.z);
-    float hh = select(top, m.p0*2.0f, m.p0); float rw = floor(uv.b/hh); float fv = uv.b/hh - rw; unsigned int h1 = hash3((int)rw, 17, (int)select(top,1.f,0.f)); float len = hh*(1.55f + 0.9f*((h1&255)/255.f)); float uu = uv.a/len + ((h1>>8)&255)/255.f; float cl = floor(uu); float fu = uu - cl; unsigned int h2 = hash3((int)cl, (int)rw, 91);
-    float du = min(fu, 1-fu)*len, dv = min(fv, 1-fv)*hh; float wob = 0.012f*noise3(uv.a*7.f, uv.b*7.f, 2.f); float aa = pix*h.t; float jd = min(du,dv) + wob; float jn = 1 - sstep(0.004f, 0.034f + aa*0.8f, jd); jn *= sat(1.5f - aa/0.10f);
-    float tone = 0.80f + 0.40f*((h2&255)/255.f); float wear = fbm(uv.a*0.9f, uv.b*0.9f, 5.f, 4), streak = fbm(uv.a*1.6f, uv.b*0.16f, 9.f, 3); float g2 = sat(1.4f - aa/0.05f)*noise3(uv.a*21.f, uv.b*21.f, 3.f);
-    float k = tone*(1 + 0.42f*wear + 0.30f*streak + 0.12f*g2)*(1 - 0.72f*jn); col = mk3(col.x*k*(1+0.05f*((h2>>8&255)/127.5f-1)), col.y*k, col.z*k*(1-0.07f*((h2>>8&255)/127.5f-1))); float lich = sstep(0.18f, 0.42f, fbm(uv.a*0.35f+4.f, uv.b*0.5f, 1.f, 4)); col = col*(1 - 0.45f*lich);
-    float tx = ((h2>>16&255)/127.5f-1)*0.13f, tz = ((h2>>24&255)/127.5f-1)*0.13f; float be = sat(1.5f - aa/0.10f)*0.55f*(1 - sstep(0.f, 0.075f, min(du,dv))); float sx = select(fu < 0.5f, -1.f, 1.f), sz = select(fv < 0.5f, -1.f, 1.f); bool uc = du < dv; float3 tu = sel3(top, mk3(1,0,0), norm3(mk3(-gn.y, gn.x, 0.0001f))), tv = sel3(top, mk3(0,1,0), mk3(0,0,1));
-    n = norm3(n + tu*(tx + select(uc, sx*be, 0.f) + 0.10f*g2) + tv*(tz + select(uc, 0.f, sz*be)));
+  if (any(m.kind == 6)) { cif (m.kind == 6) { // weathered limestone masonry. p0: mean height of a course; pad[1]: 1 = stairs, one course to a step
+    bool top = abs(gn.z) > 0.7f, stair = m.pad[1] == 1; float aa = pix*h.t, rr = sqrt(po.x*po.x+po.y*po.y); bool cyl = po.z > 8.0f && rr < 6.5f; int tp = select(top, 1, 0);
+    float a = select(top, po.x, select(cyl, satan2(po.y,po.x)*5.5f, po.x*(-gn.y) + po.y*gn.x)), b = select(top, po.y, po.z);
+    a += 0.055f*noise3(po.x*0.9f+3.f, po.y*0.9f, po.z*1.3f) + 0.022f*noise3(po.x*3.1f, po.y*3.1f+5.f, po.z*3.1f); b += select(stair && !top, 0.f, 0.045f*noise3(po.x*0.7f, po.y*0.7f+9.f, po.z*0.9f) + 0.016f*noise3(po.x*2.7f+1.f, po.y*2.7f, po.z*2.7f));   // nothing is quite straight
+    // courses go in pairs that share their height unequally; blocks have unequal lengths; some are two small stones
+    float hh = select(top, m.p0*1.9f, m.p0), R = floor(b/(2*hh)); unsigned int hr = hash3((int)R, 17, tp); float sp = select(stair && !top, 0.5f, 0.37f + 0.26f*((hr&255)/255.f)), f2 = b/(2*hh) - R; bool upr = f2 > sp; float row = 2*R + select(upr, 1.f, 0.f), h0 = select(upr, 1-sp, sp)*2*hh, bv = select(upr, f2-sp, f2)*2*hh;
+    unsigned int h1 = hash3((int)row, 5, tp); float len = select(stair && !top, 40.f, max(h0*(1.30f + 0.85f*((h1&255)/255.f)), 0.36f)), uu = a/len + ((h1>>8)&255)/32.f, c0 = floor(uu);
+    float ja = c0 + 0.44f*((hash3((int)c0, (int)row, 41+tp)&255)/255.f - 0.5f), jb = c0 + 1 + 0.44f*((hash3((int)c0+1, (int)row, 41+tp)&255)/255.f - 0.5f); float cl = c0 + select(uu < ja, -1.f, select(uu > jb, 1.f, 0.f));
+    float jl = cl + 0.44f*((hash3((int)cl, (int)row, 41+tp)&255)/255.f - 0.5f), jr = cl + 1 + 0.44f*((hash3((int)cl+1, (int)row, 41+tp)&255)/255.f - 0.5f); float dl = (uu-jl)*len, dr = (jr-uu)*len; unsigned int h2 = hash3((int)cl, (int)row, 91+tp);
+    bool two = (h2 & 0x70000) == 0 && !stair && h0 > 0.26f; bool uh = two && bv > h0*0.5f; h0 = select(two, h0*0.5f, h0); bv = select(uh, bv-h0, bv); h2 = selu(uh, h2*2654435761u + 77u, h2);
+    float r1 = (h2&255)/255.f, r2 = ((h2>>8)&255)/255.f, r3 = ((h2>>16)&255)/255.f, r4 = ((h2>>24)&255)/255.f;
+    float hx = 0.5f*(dl+dr), hy = 0.5f*h0, px = 0.5f*(dl-dr), py = bv-hy, er = 0.003f + 0.020f*r3*r3, rd = min(0.030f + 0.055f*r4, 0.7f*min(hx,hy)); float qx = abs(px)-(hx-er-rd), qy = abs(py)-(hy-er-rd), mx = max(qx,0.f), my = max(qy,0.f), ml = sqrt(mx*mx+my*my); float sd = rd - (ml + min(max(qx,qy),0.f));   // metres inside the worn outline of the stone
+    float n1 = noise3(po.x*7.f, po.y*7.f, po.z*7.f), n2 = noise3(po.x*19.f, po.y*19.f, po.z*19.f)*sat(1.5f-aa/0.04f); sd += 0.013f*n1 + 0.007f*n2; sd = select(stair && !top, 0.5f, sd);
+    float gapw = 0.012f + aa*0.8f, jn = (1 - sstep(-0.004f, gapw, sd))*min(1.f, 0.030f/gapw + 0.25f)*sat(1.7f - aa/0.11f);
+    float2_ gd; gd.x = select(ml > 1e-4f, mx/max(ml,1e-4f), select(qx > qy, 1.f, 0.f))*select(px < 0, -1.f, 1.f); gd.y = select(ml > 1e-4f, my/max(ml,1e-4f), select(qx > qy, 0.f, 1.f))*select(py < 0, -1.f, 1.f); float be = (1 - sstep(0.f, 0.065f + aa, sd))*sat(1.5f - aa/0.10f)*0.60f;
+    // where the facing has fallen, the rubble core shows
+    float core = select(stair || cyl || top, 0.f, sstep(0.20f, 0.27f, fbm(po.x*0.21f+11.f, po.y*0.21f, po.z*0.34f, 4) + 0.05f*n1)); float ctone = 1, cgap = 0, ctx = 0, cty = 0;
+    if (any(core > 0)) { float ca = a/0.21f, cb = b/0.17f, fa = floor(ca), fb = floor(cb), d1 = 9, d2 = 9; unsigned int id = 0; for (uniform int y = -1; y <= 1; y++) for (uniform int x = -1; x <= 1; x++) { unsigned int hc = hash3((int)fa+x, (int)fb+y, 63); float ox = fa+x+(hc&255)/255.f-ca, oy = fb+y+((hc>>8)&255)/255.f-cb, dd = ox*ox+oy*oy; bool nr = dd < d1; d2 = select(nr, d1, min(d2,dd)); d1 = select(nr, dd, d1); id = selu(nr, hc, id); ctx = select(nr, -ox, ctx); cty = select(nr, -oy, cty); }
+      cgap = (1 - sstep(0.02f, 0.16f + aa*5.f, sqrt(d2)-sqrt(d1)))*sat(1.6f - aa/0.08f); ctone = 0.52f + 0.45f*(((id>>16)&255)/255.f); }
+    float wear = fbm(po.x*0.55f, po.y*0.55f, po.z*0.7f+5.f, 4), streak = select(top, 0.f, fbm(a*1.9f, b*0.20f, 9.f, 4)), big = fbm(po.x*0.13f+2.f, po.y*0.13f, po.z*0.3f, 3);
+    float tone = 0.70f + 0.52f*r1 + 0.16f*(r2-0.5f)*r1; float foot = select(top || cyl || stair, 0.f, 1 - sstep(0.f, 0.42f, po.z/1.2f - floor(po.z/1.2f)));   // dirt gathers at the foot of each terrace
+    float k = (tone*(1-core) + ctone*core)*(1 + 0.50f*wear + 0.42f*streak + 0.40f*big + 0.10f*n1 + 0.13f*n2)*(1 - 0.70f*(jn*(1-core) + cgap*core))*(1 - 0.24f*foot);
+    float lich = sstep(0.10f, 0.34f, fbm(po.x*0.42f+4.f, po.y*0.42f, po.z*0.55f+1.f, 5) + 0.06f*(r2-0.5f)), crust = sstep(0.16f, 0.30f, fbm(po.x*1.7f, po.y*1.7f+8.f, po.z*1.7f, 4))*(1-lich), moss = sstep(0.12f, 0.36f, fbm(po.x*0.30f+20.f, po.y*0.30f, po.z*0.5f, 4) + select(top, 0.12f, 0.10f*foot));
+    k = max(k, 0.06f)*(1 - 0.50f*lich)*(1 + 0.20f*crust); col = mk3(col.x*k*(1 + 0.07f*(r2-0.5f)), col.y*k, col.z*k*(1 - 0.12f*(r2-0.5f))); col = col*(1 - 0.55f*moss) + mk3(0.060f, 0.075f, 0.034f)*(0.55f*moss*min(k,1.2f));
+    float e = 0.02f, fz = sat(1.5f - aa/0.05f), m0 = noise3(po.x*5.f, po.y*5.f, po.z*5.f); float3 rel = mk3(noise3(po.x*5.f+e*5, po.y*5.f, po.z*5.f)-m0, noise3(po.x*5.f, po.y*5.f+e*5, po.z*5.f)-m0, noise3(po.x*5.f, po.y*5.f, po.z*5.f+e*5)-m0)*(fz*0.026f/e);
+    float tx = (r2-0.5f)*0.30f, ty = (r3-0.5f)*0.26f; float3 tu = sel3(top, mk3(1,0,0), norm3(mk3(-gn.y, gn.x, 0.0001f))), tv = sel3(top, mk3(0,1,0), mk3(0,0,1)); n = norm3(n + tu*((tx + gd.x*be)*(1-core) + ctx*1.1f*core) + tv*((ty + gd.y*be)*(1-core) + cty*1.1f*core) - rel);
   } }
   // to world
   int xi = 12*h.inst; float3 X = mk3(g->xf[xi],g->xf[xi+4],g->xf[xi+8]), Y = mk3(g->xf[xi+1],g->xf[xi+5],g->xf[xi+9]), Z = mk3(g->xf[xi+2],g->xf[xi+6],g->xf[xi+10]);
@@ -189,9 +209,11 @@ static noinline void sample(const uniform Cam * uniform c, uniform RTCScene sc, 
           float3 S = mk3(w->sun[0],w->sun[1],w->sun[2]); float3 T0,B0; basis(S,T0,B0); float b1 = 0.5f + sq_*0.7548777f, b2 = 0.5f + sq_*0.5698403f; b1 -= floor(b1); b2 -= floor(b2);
           float vis = 0; cif (w->sunI > 0 && dot3(s.Ng,S) > 0) { float rr = w->sunr*sqrt(b1); float ss,cc; sincos(TWOPI*b2,&ss,&cc); vis = select(occluded(sc,Po,norm3(S+T0*(rr*cc)+B0*(rr*ss)),1e-3f,1e4f),0.f,1.f); }
           float3 o = s.em, oi = {0,0,0}, os = {0,0,0}; if (vis > 0 || dot3(s.Ng,S) > 0) os = sunlit(w,s,V,1.f); os = mk3(min(os.x,16.f),min(os.y,16.f),min(os.z,16.f));
-          for (uniform int q = 0; q < w->nlamp; q++) { // fires: inverse-square light with a soft shadow
-            float3 L = mk3(w->lamps[q].pos[0],w->lamps[q].pos[1],w->lamps[q].pos[2]) + (T0*(b1-0.5f)+B0*(b2-0.5f))*(2*w->lamps[q].rad) - Po; float d2 = dot3(L,L); float dl = sqrt(d2); L = L*(1.f/dl); float nl = dot3(s.N,L);
-            cif (nl > 0 && dot3(s.Ng,L) > 0) { float v2 = select(occluded(sc,Po,L,1e-3f,dl*0.98f),0.f,1.f); float kk = nl*v2/(PI*(d2 + w->lamps[q].rad*w->lamps[q].rad)); o = o + mk3(s.col.x*w->lamps[q].col[0]*kk, s.col.y*w->lamps[q].col[1]*kk, s.col.z*w->lamps[q].col[2]*kk); } }
+          bool lit = s.em.x > 0;      // a glowing surface needs no shadows: keep it smooth
+          for (uniform int q = 0; q < w->nlamp; q++) for (uniform int e = 0; e < 4; e++) { // fires: inverse-square light with a soft shadow, four places on each flame
+            float e1 = b1 + e*0.7549f, e2 = b2 + e*0.5698f; e1 -= floor(e1); e2 -= floor(e2); e1 = select(lit, 0.5f, e1); e2 = select(lit, 0.5f, e2);
+            float3 L = mk3(w->lamps[q].pos[0],w->lamps[q].pos[1],w->lamps[q].pos[2]) + (T0*(e1-0.5f)+B0*(e2-0.5f))*(2*w->lamps[q].rad) - Po; float d2 = dot3(L,L); float dl = sqrt(d2); L = L*(1.f/dl); float nl = dot3(s.N,L);
+            cif (nl > 0 && dot3(s.Ng,L) > 0 && w->lamps[q].col[0]*nl > d2*(PI*2.5e-3f)) { float v2 = select(!lit && occluded(sc,Po,L,1e-3f,dl*0.98f),0.f,1.f); float kk = 0.25f*nl*v2/(PI*(d2 + w->lamps[q].rad*w->lamps[q].rad)); o = o + mk3(s.col.x*w->lamps[q].col[0]*kk, s.col.y*w->lamps[q].col[1]*kk, s.col.z*w->lamps[q].col[2]*kk); } }
           float u1 = 0.17f + sq_*0.7548777f, u2 = 0.71f + sq_*0.5698403f; u1 -= floor(u1); u2 -= floor(u2);
           if (w->bounces == 0) { // cheap light: sky seen along the normal and the mirror direction, no extra rays
             float3 L1 = env(w,sky,earth,s.N,1.2f); float3 rd0 = d - s.N*(2*dot3(d,s.N)); float3 L2 = env(w,sky,earth,rd0,max(s.rough,0.15f)); float3 kd = s.col*(1-s.metal); o = o + mk3(kd.x*L1.x+s.F0.x*L2.x, kd.y*L1.y+s.F0.y*L2.y, kd.z*L1.z+s.F0.z*L2.z);
