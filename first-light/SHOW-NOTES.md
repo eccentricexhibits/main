@@ -27,7 +27,7 @@ The film is computer animation built on real data and real pictures. Where somet
 | 0:00 | El Caracol, Chichén Itzá | Real star positions from ESA's Gaia and NASA's sky maps | The building is my own model, shown whole. Its turret and roof, the fires, the two figures and the trees are imagined. Whether it was truly an observatory is still debated, so the narration says only that Maya astronomers watched this sky and followed Venus |
 | 0:20 | The Moon | NASA lunar maps and terrain | The Sun's glare is artwork |
 | 0:30 | Flight to Andromeda | Measured star distances; Local Group Survey photograph | Edges missing from the photograph were filled in and foreground stars removed |
-| 0:50 | Earth at night | NASA city lights | |
+| 0:50 | Earth at night; Nancy Grace Roman | NASA city lights; a NASA photograph | The photograph has a soft edge and a little more contrast. Nothing in it was changed |
 | 1:40 | Launch of Discovery | NASA Shuttle model; satellite photographs of Cape Canaveral from 2023 | The coast is shown as it looks today |
 | 2:09 | Hubble released | NASA Hubble model; satellite pictures of the Earth | The model carries the rigid solar panels fitted later. In 1990 they were flexible. The clouds are those of a day in April 2020 |
 | 2:48 | The faulty mirror | Correct optics | The error in the mirror's shape is greatly exaggerated, as the caption says |
@@ -40,11 +40,11 @@ The film is computer animation built on real data and real pictures. Where somet
 | 5:16 | Stretched light | The real stretching ratio, about eightfold | |
 | 5:41 | Launch of Webb | Ariane 5 model | |
 | 5:52 | Webb leaves its rocket; unfolding | NASA Webb model, in the true order of steps; the Earth and its clouds as satellites saw them that same day, 25 December 2021 | Two weeks pass in thirty seconds, in softer light than sunlight in space |
-| 7:00 | Webb's First Deep Field | Webb picture, cut into separate objects | Beyond its edges it continues into another real Webb field |
+| 7:00 | Webb's First Deep Field | Webb picture, cut into separate objects | Beyond its edges it continues into another real Webb field. Camera grain was filtered out, and so were light spikes from stars outside the picture |
 | 7:20 | Pillars of Creation (infrared) | Webb picture, lined up with Hubble's | Depth is an artistic estimate |
 | 7:44 | Cosmic Cliffs | Webb picture | Depth is an artistic estimate. On the dome the sky continues above the picture. The bright star there is drawn at the point where the light spikes that enter the picture's top edge meet |
 | 8:09 | WASP-39 b | The graph is Webb's real measurement | The planet and star are an artist's view |
-| 8:29 | MoM-z14 | Webb pictures of the COSMOS field | Nearer galaxies were added from the Hubble deep field |
+| 8:29 | MoM-z14 | Webb pictures of the COSMOS field | Nearer galaxies were added from the Hubble deep field. Beyond the picture's edges the same field is shown again |
 | 8:54 | The Roman telescope | NASA model | Surface colours are my own estimate |
 | 9:01 | Colliding neutron stars | | Artwork |
 | 9:18 | The same place today | Real star positions | The ruin is my own model. The moving light stands for Hubble, which does pass over Yucatán; its path here is drawn freely |

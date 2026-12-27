@@ -18,6 +18,7 @@ void transit_rows(const Cam*, const struct Transit*, float*, float*, float*, int
 void hole_rows(const Cam*, const struct Hole*, const Tex*, float*, float*, float*, int, int);
 void body_rows(const Cam*, float*, float*, float*, const Body*, const Tex*, const Tex*, const Tex*, int, int);
 void shell_rows(const Cam*, float*, float*, float*, const Shell*, const Tex*, const Tex*, int, int);
+void wrap_rows(const Cam*, const struct Wrap*, const Tex*, float*, float*, float*, int, int);
 void down2(const float*, float*, int, int, int, int); void blurh(const float*, float*, int, int, int, int); void blurv(const float*, float*, int, int, int, int);
 void upadd(const float*, int, int, float*, int, int, float, float, int, int);
 void to_rgb8(const Grade*, const float*, const float*, const float*, uint8_t*, int, int, int);
@@ -46,6 +47,7 @@ void fl_transit(const Cam* c, float* R, float* G, float* B, const struct Transit
 void fl_hole(const Cam* c, float* R, float* G, float* B, const struct Hole* H, const Tex* sky) { ROWS(c->H, 8) hole_rows(c,H,sky,R,G,B,y0,std::min(y0+8,c->H)); }
 void fl_body(const Cam* c, float* R, float* G, float* B, const Body* E, const Tex* a, const Tex* b, const Tex* d) { ROWS(c->H, 8) body_rows(c,R,G,B,E,a,b,d,y0,std::min(y0+8,c->H)); }
 
+void fl_wrap(const Cam* c, float* R, float* G, float* B, const struct Wrap* S, const Tex* T) { ROWS(c->H, 8) wrap_rows(c,S,T,R,G,B,y0,std::min(y0+8,c->H)); }
 void fl_shell(const Cam* c, float* R, float* G, float* B, const Shell* S, const Tex* T, const Tex* D) { ROWS(c->H, 8) shell_rows(c,R,G,B,S,T,D,y0,std::min(y0+8,c->H)); }
 
 // Additive gaussian points. pos: camera-relative positions (or directions); sig: radius in pixels; core/halo split for bright stars.
