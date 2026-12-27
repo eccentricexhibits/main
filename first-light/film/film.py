@@ -142,6 +142,7 @@ def main():
             if os.path.exists(p) or not claim(p): continue
             if os.path.exists(p): os.remove(p+".lock"); continue
             t = time.time(); n, bad = segment(f, k, p); dt = time.time()-t; print(f"{time.strftime('%H:%M:%S')} {f.name} {k*SEG:.0f}s  {n} frames  {dt:.0f}s  {dt/n:.2f}s/frame  {os.path.getsize(p)/1e6:.0f} MB  {os.path.getsize(p)*8/1e6/(n/f.fps):.0f} Mbit/s  bad {bad}", flush=True); os.remove(p+".lock")
+            os.execv(sys.executable, [sys.executable, os.path.abspath(__file__), *sys.argv[1:]])      # go on as a fresh process: the pictures that past scenes needed would pile up in memory
         print("DONE", f.name, flush=True)
     elif c == "farm":       # one worker per processor core: about twice as fast as one worker that uses them all
         n = int(sys.argv[3]) if len(sys.argv) > 3 else os.cpu_count(); env = dict(os.environ, OMP_NUM_THREADS="1", FL_X265="pools=1:frame-threads=1:")
