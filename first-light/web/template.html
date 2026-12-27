@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>First Light</title>
-<meta name="claude:search" content="A ten-minute film about the Hubble and James Webb space telescopes, to watch in the browser. Play it, jump between chapters, turn on subtitles and read where every picture and fact comes from. A dark cinema page with stills from the film. Also: planetarium show, fulldome film, IMAX space documentary.">
+<title>%TITLE%</title>
+<meta name="claude:search" content="%SEARCH%">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Jost:wght@300;400;500&display=swap">
 <style>
@@ -86,12 +86,12 @@ thead{display:none}tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:
     <button id="mute" aria-label="Sound off"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15 8.5a5 5 0 0 1 0 7M17.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.6"/></svg></button>
     <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></svg></button>
   </div>
-  <button id="cover" aria-label="Play the film"><img src="img/poster.jpg" alt="Sunrise over the night side of the Earth, seen from orbit, with the film's title"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="rgb(0 0 0/.42)" stroke="#fff" stroke-width="2.5"/><path d="M49 38v44l36-22z" fill="#fff"/></svg></button>
+  <button id="cover" aria-label="Play the film"><img src="img/poster.jpg" alt="%POSTER%"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="rgb(0 0 0/.42)" stroke="#fff" stroke-width="2.5"/><path d="M49 38v44l36-22z" fill="#fff"/></svg></button>
   <p id="note" role="status" hidden></p>
 </div>
 
 <div class="wrap" id="head">
-  <div><h1>First Light</h1><p>A ten-minute film about the Hubble and James Webb space telescopes, made for planetariums, IMAX and 16:9 screens</p></div>
+  <div><h1>First Light</h1><p>%LINE%</p></div>
   <div class="pick" id="screens" role="group" aria-label="Screen"></div>
   <div class="pick"><button id="subs" aria-pressed="false">Subtitles</button></div>
 </div>
