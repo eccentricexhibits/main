@@ -141,7 +141,7 @@ class Webb:
         for l in range(5):
             v = s.lay[l].copy(); az = np.abs(v[:, 2]); e = np.where(v[:, 2] > 0, bp, bm); sc = .035+.965*e; za = np.where(az < g, az, g+(az-g)*sc); t = float(ten[l]); loose = 1-t
             y = base[:, 1]+.035*l+(v[:, 1]-base[:, 1]-.035*l)*t; x = v[:, 0]; w = np.clip((az-g)/.6, 0, 1); ph = 1.7*l
-            fold = (1-e)**.6*.15*np.sin(az*2*math.pi/.62+.4*np.sin(x*1.3)+.3*ph); slack = loose*np.clip(e*1.6-.25, 0, 1)*(.13*np.sin(1.05*x+ph)*np.sin(.85*az+.6*ph)+.05*np.sin(2.7*x-1.9*az+ph)+.018*np.sin(7.1*az+2.2*x+ph))*np.clip((7.2*(1-np.abs(x)/10.4)-az)/1.2, 0, 1)
+            fold = np.clip(1-e, 0, 1)**.6*.15*np.sin(az*2*math.pi/.62+.4*np.sin(x*1.3)+.3*ph); slack = loose*np.clip(e*1.6-.25, 0, 1)*(.13*np.sin(1.05*x+ph)*np.sin(.85*az+.6*ph)+.05*np.sin(2.7*x-1.9*az+ph)+.018*np.sin(7.1*az+2.2*x+ph))*np.clip((7.2*(1-np.abs(x)/10.4)-az)/1.2, 0, 1)
             y = y+w*(fold+slack)
             if l: d = y-low-.012; y = low+.012+.5*(d+np.sqrt(d*d+.03**2))          # loose layers rest on the one below and never pass through it
             low = y; v[:, 0] = x; v[:, 1] = y; v[:, 2] = np.sign(v[:, 2])*za

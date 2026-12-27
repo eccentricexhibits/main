@@ -74,8 +74,9 @@ def compose(f, t):
     return A
 def grading(f, n): return fl.grade(f, expo=1.0, frame=n, grain=.0035)
 ENC = {"wide": ["-crf", "15.5"], "imax": ["-crf", "15.5"], "dome": ["-crf", "16.5"]}
+VBV = {"wide": 150000, "imax": 180000, "dome": 220000}                             # kbit/s: the ceiling, so that players keep up with the busiest seconds
 def encoder(f, path):
-    x = "aq-mode=3:aq-strength=0.9:sao=0:deblock=-2,-2:psy-rd=1.6:keyint=%d:min-keyint=1:open-gop=0:log-level=error:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited" % (f.fps*2)
+    x = "aq-mode=3:aq-strength=0.9:sao=0:deblock=-2,-2:psy-rd=1.6:keyint=%d:min-keyint=1:open-gop=0:log-level=error:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited:vbv-maxrate=%d:vbv-bufsize=%d" % (f.fps*2, VBV[f.name], VBV[f.name])
     return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p10le", "-s", f"{f.W}x{f.H}", "-r", str(f.fps), "-i", "-", "-c:v", "libx265", "-preset", os.environ.get("FL_PRESET", "superfast"), *ENC[f.name], "-x265-params", x, "-pix_fmt", "yuv420p10le", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "-f", "matroska", path], stdin=subprocess.PIPE)
 def segment(f, k, path):
     n0, n1 = int(round(k*SEG*f.fps)), int(round(min((k+1)*SEG, DUR)*f.fps)); tmp = path+".part"; p = encoder(f, tmp); Q = queue.Queue(3); bad = [0]

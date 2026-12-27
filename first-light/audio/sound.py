@@ -26,9 +26,14 @@ def deess(x, f=(5200, 10500), thr=-13.):
 def trim(x, floor=-46, pad=(.03, .10)):
     e = env_db(x, .02); on = np.where(e > e.max()+floor)[0]; return x[max(on[0]-int(pad[0]*SR), 0):on[-1]+int(pad[1]*SR)]
 def loud(x, target): return x*db(target-integrated(np.stack([x, x])))
+def tempo(x, k):
+    """Slow a line down (k < 1) without changing the voice's pitch or colour."""
+    if abs(k-1) < .005: return x
+    p = f"{WORK}/nar/_t"; os.makedirs(WORK+"/nar", exist_ok=True); sf.write(p+"0.wav", x, SR, subtype="FLOAT"); subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", p+"0.wav", "-af", f"rubberband=tempo={k:.4f}:pitchq=quality:formant=preserved:transients=smooth:phase=laminar:window=standard", "-c:a", "pcm_f32le", p+"1.wav"], check=True); return sf.read(p+"1.wav")[0]
 def narrator(key):
-    """One narration line: trimmed, cleaned, levelled. TAKES[key] = [file, from, to] (seconds; optional)."""
-    q = TAKES[key]; x = load(SCR+"/vo/take/"+q[0], *(q[1:3] if len(q) > 1 else (0, None))); x = trim(x); x = sosfiltfilt(butter(2, 72, "high", fs=SR, output="sos"), x); x = x-.22*sosfiltfilt(butter(1, [210, 420], "band", fs=SR, output="sos"), x); x = compress(loud(x, -20)); x = deess(x); x = x+.16*sosfilt(butter(1, 7000, "high", fs=SR, output="sos"), x); return fade(loud(x, -20.), .008, .05)
+    """One narration line: trimmed, cleaned, levelled. TAKES[key] = [file, from, to, tempo] (seconds; all but the file optional)."""
+    q = TAKES[key]; x = load(SCR+"/vo/take/"+q[0], *(q[1:3] if len(q) > 1 else (0, None))); x = trim(x); x = tempo(x, q[3]) if len(q) > 3 else x; x = sosfiltfilt(butter(2, 72, "high", fs=SR, output="sos"), x); x = x-.22*sosfiltfilt(butter(1, [210, 420], "band", fs=SR, output="sos"), x); x = compress(loud(x, -20)); x = deess(x); x = x+.16*sosfilt(butter(1, 7000, "high", fs=SR, output="sos"), x); x = fade(loud(x, -20.), .008, .05)
+    os.makedirs(WORK+"/nar", exist_ok=True); sf.write(f"{WORK}/nar/{key}.wav", x, SR, subtype="PCM_16"); return x
 def archive(f, a, b, lo=170, hi=6200, cut=12, lev=-22., fi=.05, fo=.15):
     """A historical recording: steady hiss turned down, the voice kept as it was."""
     x = load(f"{AUD}/{f}", max(a-.4, 0), b+.4); F, T, Z = stft(x, SR, nperseg=2048, noverlap=1536); M = np.abs(Z); N = np.percentile(M, 18, axis=1, keepdims=True)*1.5; G = np.clip((M-N)/np.maximum(M, 1e-9), db(-cut), 1); k = np.ones((3, 5))/15
@@ -91,17 +96,25 @@ def duck(v, broad, att=.28, rel=1.1):
     for i, x in enumerate(on): c = math.exp(-.01/(att if x > s else rel)); s = x+(s-x)*c; o[i] = s
     return np.interp(np.arange(len(v)), np.arange(len(o))*480, o).astype(np.float32)*broad
 W51 = [1, 1, 1, 0, 1.41, 1.41]
+GOAL = {"n4a": 7.0, "n4b": 6.8, "a4": 9.5}                # dB by which a voice should stand above everything else (8 unless given)
+def down(Y): return np.stack([Y[0]+.7071*Y[2]+.62*Y[4]+.25*Y[3], Y[1]+.7071*Y[2]+.62*Y[5]+.25*Y[3]])
+def extra(X, nar, cue):
+    """Lines that would still be too close to the music get a little more room: eased in before the first word, given back after the last."""
+    e = np.zeros(NS//480+1); t = np.arange(len(e))/100.
+    for i, a, b, _ in cue:
+        q = slice(int(a*SR), int(b*SR)); v = np.stack([nar[q]]*2); g = np.clip(GOAL.get(i, 8.)-(integrated(v)-integrated(down(X[:, q]))), 0, 5.)
+        if g > .2: r = .45 if i == "n4a" else 1.1; w = np.clip(np.minimum((t-(a-.5))/.5, (b+r-t)/r), 0, 1); e = np.maximum(e, g*w*w*(3-2*w)); print(f"  {i}: music {g:.1f} dB lower")
+    return np.interp(np.arange(NS), np.arange(len(e))*480, e).astype(np.float32)
 def finish(X, target, ceil, w):
     g = db(target-integrated(X, w=w)); y, gr = limit(X*g, db(ceil)); g2 = db(target-integrated(y, w=w)); y, gr2 = limit(y*g2, db(ceil)); print(f"  gain {20*math.log10(g*g2):+.1f} dB, limiter at most {gr:.1f}/{gr2:.1f} dB, integrated {integrated(y, w=w):.1f}, peak {20*math.log10(np.abs(y).max()):.1f} dBFS"); return y
 def main():
     out = SCR+"/out/audio"; os.makedirs(out, exist_ok=True); M = np.load(WORK+"/music51.npy", mmap_mode="r"); nar, arc, room4, cue = voices(); fx = effects(); json.dump(cue, open(WORK+"/cues.json", "w")); four = [0, 1, 4, 5]
     d = np.maximum(duck(nar, 1.), .85*duck(arc, 1.)); full = db(-3.2*d); dip = db(-3.6*d)-1; X = np.zeros((6, NS), np.float32)
     for c in range(6): m = np.array(M[c]); X[c] = m*full if c == 3 else (m+dip*sosfiltfilt(butter(1, [900, 4200], "band", fs=SR, output="sos"), m))*full     # under speech the music steps back, most of all where words live
-    X += fx*db(-1.5*d); np.save(WORK+"/bed51.npy", X); end = np.clip((600.0-np.arange(NS)/SR)/1.2, 0, 1).astype(np.float32); n = int(600*SR)
+    X += fx*db(-1.5*d); X *= db(-extra(X, nar, cue)); np.save(WORK+"/bed51.npy", X); end = np.clip((600.0-np.arange(NS)/SR)/1.2, 0, 1).astype(np.float32); n = int(600*SR)
     me = X.copy(); me[2] += arc*1.41; full51 = me.copy(); full51[2] += nar*1.41; V = room4
     for i, c in enumerate(four): full51[c] += V[i]
     X = (full51*end)[:, :n]; ME = (me*end)[:, :n]; del full51, me
-    down = lambda Y: np.stack([Y[0]+.7071*Y[2]+.62*Y[4]+.25*Y[3], Y[1]+.7071*Y[2]+.62*Y[5]+.25*Y[3]])
     print("stereo"); S = finish(down(X), -17.5, -1.3, None); sf.write(out+"/stereo.wav", S.T, SR, subtype="PCM_24"); g = S
     print("music and effects, stereo"); sf.write(out+"/music_effects_stereo.wav", finish(down(ME), -18.5, -1.3, None).T, SR, subtype="PCM_24")
     print("5.1"); Y = finish(X, -23., -2.2, W51); sf.write(out+"/surround51.wav", Y.T, SR, subtype="PCM_24"); print("music and effects, 5.1"); sf.write(out+"/music_effects_51.wav", finish(ME, -24., -2.2, W51).T, SR, subtype="PCM_24")
