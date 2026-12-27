@@ -48,6 +48,9 @@ inline float cam_pix(const uniform Cam * uniform c, float x, float y) {
 }
 
 // arctangent that stays finite for exactly axis-aligned directions (fast math turns y/0 into NaN)
+// exp() returns rubbish for very large negative arguments under fast math: clamp them
+inline float sexp(float x) { return exp(clamp(x, -80.f, 80.f)); }
+inline uniform float sexp(uniform float x) { return exp(clamp(x, -80.f, 80.f)); }
 inline float satan2(float y, float x) { return atan2(y, select(abs(x) < 1e-7f, 1e-7f, x)); }
 inline float srgb2lin(float c) { return c*(c*(c*0.305306011f + 0.682171111f) + 0.012522878f); }
 

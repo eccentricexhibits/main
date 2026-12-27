@@ -28,11 +28,11 @@ export void shell_rows(const uniform Cam * uniform c, uniform float R[], uniform
         for (uniform int k = 0; k < 2; k++) { UV q = shell_uv(S, (float3)O + l*th); RGBA h = tex_bilin(D, q.u, q.v, 0); float f = q.r - (Ro - (Ro-Ri)*h.r); th = clamp(th - f*0.7f, t0, t1); }
         UV q = shell_uv(S, (float3)O + l*th); float fp = pix*(th/max(q.r,1e-6f))*q.k*S->ku*T->w;
         RGBA s = tex_tri(T, q.u, q.v, fp);
-        float bx = min(min(q.u, 1-q.u), min(q.v, 1-q.v)); float a = s.a*S->alpha*sstep(0.f, max(S->edge,1e-4f), bx)*m;
+        float eu = 2*q.u-1, ev = 2*q.v-1; eu *= eu; ev *= ev; float bx = 0.5f*(1 - sqrt(sqrt(eu*eu + ev*ev))); if (S->edge > 0.03f) bx += S->edge*0.38f*fbm(q.u*5.f, q.v*5.f, 3.7f, 4); /* rounded, cloud-like border */ float a = s.a*S->alpha*sstep(0.f, max(S->edge,1e-4f), bx)*m;
         float lu = 0.2126f*s.r+0.7152f*s.g+0.0722f*s.b; float r = max(lu+(s.r-lu)*S->sat_-S->floor_,0.f), g = max(lu+(s.g-lu)*S->sat_-S->floor_,0.f), bb = max(lu+(s.b-lu)*S->sat_-S->floor_,0.f);
         if (S->gam != 1.f) { float k = pow(max(lu,1e-5f), S->gam-1.f); r *= k; g *= k; bb *= k; }
         r *= S->gain[0]; g *= S->gain[1]; bb *= S->gain[2];
-        if (S->fog > 0) { float fg = 1.f - exp(-S->fog*max(th/S->R0 - 0.15f, 0.f)); r += (S->fogc[0]-r)*fg; g += (S->fogc[1]-g)*fg; bb += (S->fogc[2]-bb)*fg; }
+        if (S->fog > 0) { float fg = 1.f - sexp(-S->fog*max(th/S->R0 - 0.15f, 0.f)); r += (S->fogc[0]-r)*fg; g += (S->fogc[1]-g)*fg; bb += (S->fogc[2]-bb)*fg; }
         uniform int o = y*c->W; if (S->over) { R[o+x] = R[o+x]*(1-a) + r*a; G[o+x] = G[o+x]*(1-a) + g*a; B[o+x] = B[o+x]*(1-a) + bb*a; } else { R[o+x] += r*a; G[o+x] += g*a; B[o+x] += bb*a; }
       }
     }

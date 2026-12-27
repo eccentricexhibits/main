@@ -84,9 +84,45 @@ def lift_stars(img, thr=0.09, white=0.86, bgk=41, maxpatch=260, atlas=6144, spik
     used = min(atlas, int(math.ceil((Y+rowh+2)/256))*256); A = A[:used]; rect[:, 1] *= atlas/used; rect[:, 3] *= atlas/used
     if verbose: print(f"  {len(ids)} stars lifted, {placed} as sprites (atlas {atlas}x{used}), spikes at {ang}, masked {mask.mean()*100:.1f}%", flush=True)
     tab = dict(uv=((xy+0.5)/[W, H]).astype(f32), size=(size/W).astype(f32), core=(core/W).astype(f32), kind=kind, rect=rect.astype(f32), flux=(flux/W/W*4e6).astype(f32)); return gas, tab, A, mask
-def pad_top(gas, tab, frac, dark=0.10, seed=3):
+def lift_small(img, thr=0.07, rmax=2.7, white=0.80, sig=1.0, halo=2.2, bigr=5.5, verbose=True):
+    """Lift only the small stars, which come away cleanly. Large stars keep every original pixel, spikes included, and stay in the picture.
+    Returns the picture without its small stars, a table of the small stars, and a list of the large ones (x, y, core radius in pixels)."""
+    H, W = img.shape[:2]; L = img.max(-1); S = cv2.GaussianBlur(L, (0, 0), sig)-cv2.GaussianBlur(L, (0, 0), sig*3.2)
+    core0 = cv2.morphologyEx((cv2.GaussianBlur(img.min(-1), (0, 0), 1.0) > white).astype(np.uint8), cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))); n, lab, st, ce = cv2.connectedComponentsWithStats(core0, connectivity=8); area = st[:, 4]; asp = np.maximum(st[:, 2], st[:, 3])/np.maximum(np.minimum(st[:, 2], st[:, 3]), 1); k = (np.arange(n) > 0) & (area > 18) & (asp < 3); big = np.c_[ce[k], np.sqrt(area[k]/math.pi)*1.1]
+    rms = np.sqrt(blur(np.minimum(np.abs(S), 0.10)**2, 32)); m = (S > np.maximum(thr, 2.6*rms)).astype(np.uint8); n, lab, st, ce = cv2.connectedComponentsWithStats(m, connectivity=8); area = st[:, 4]; bw, bh = st[:, 2], st[:, 3]; asp = np.maximum(bw, bh)/np.maximum(np.minimum(bw, bh), 1); dens = area/(bw*bh); r = np.sqrt(area/math.pi); rnd = (np.arange(n) > 0) & (area >= 3) & (asp < 1.8) & (dens > .5)
+    b2 = rnd & (r > rmax); big = np.vstack([big, np.c_[ce[b2], r[b2]]]) if b2.any() else big; o = np.argsort(-big[:, 2]); big = big[o]; near = np.zeros((H, W), np.uint8); keep = []
+    for j, (x, y, q) in enumerate(big):
+        if near[min(int(y), H-1), min(int(x), W-1)] and q < 6: continue
+        keep.append(j); cv2.circle(near, (int(x), int(y)), int(bigr*q+4), 1, -1)
+    big = big[keep]; ids = np.flatnonzero(rnd & (r <= rmax)); xy = ce[ids]; ok = near[np.clip(xy[:, 1].astype(int), 0, H-1), np.clip(xy[:, 0].astype(int), 0, W-1)] == 0; xy, core = xy[ok], r[ids][ok]; mask = np.zeros((H, W), np.uint8)
+    for (x, y), q in zip(xy, core): cv2.circle(mask, (int(round(x)), int(round(y))), int(math.ceil(halo*q+1.6)), 1, -1)
+    mask = mask > 0; gas = fill(img, mask, 7); diff = np.clip(img-gas, 0, 1); lin = lambda a: np.where(a <= 0.04045, a/12.92, ((a+0.055)/1.055)**2.4); flux = np.zeros((len(xy), 3)); h = int(math.ceil(halo*rmax+2)); X, Y = np.round(xy).astype(int).T
+    for i, (x, y, q) in enumerate(zip(X, Y, core)):
+        e = int(math.ceil(halo*q+2)); a0, b0, a1, b1 = max(x-e, 0), max(y-e, 0), min(x+e+1, W), min(y+e+1, H); g = gas[b0:b1, a0:a1]; flux[i] = np.maximum(lin(img[b0:b1, a0:a1])-lin(g), 0).sum((0, 1))
+    if verbose: print(f"  {len(xy)} small stars lifted, {len(big)} large ones left in place, touched {mask.mean()*100:.1f}%", flush=True)
+    tab = dict(uv=((xy+0.5)/[W, H]).astype(f32), size=(halo*core/W).astype(f32), core=(core/W).astype(f32), kind=np.zeros(len(xy), int), rect=np.zeros((len(xy), 4), f32), flux=(flux/W/W*4e6).astype(f32)); return gas, tab, big.astype(f32)
+def star_mask(shape, big, k, soft=0.35):
+    """Soft discs round the large stars; k = radius in units of the star's core."""
+    m = np.zeros(shape, f32)
+    for x, y, r in big:
+        R = k*r+4; e = int(R)+2; x0, y0, x1, y1 = max(int(x)-e, 0), max(int(y)-e, 0), min(int(x)+e+1, shape[1]), min(int(y)+e+1, shape[0])
+        if x1 <= x0 or y1 <= y0: continue
+        yy, xx = np.mgrid[y0:y1, x0:x1].astype(f32); d = np.hypot(xx-x, yy-y)/R; q = np.clip((1-d)/soft, 0, 1); m[y0:y1, x0:x1] = np.maximum(m[y0:y1, x0:x1], q*q*(3-2*q))
+    return m
+def flatten(D, big, k):
+    """Give every large star one single depth, so that it never bends as the view moves."""
+    D = D.copy(); H, W = D.shape
+    for x, y, r in big[::-1]:
+        R = k*r+6; e = int(R*1.5)+2; xi, yi = int(np.clip(x, 0, W-1)), int(np.clip(y, 0, H-1)); x0, y0, x1, y1 = max(xi-e, 0), max(yi-e, 0), min(xi+e+1, W), min(yi+e+1, H)
+        if x1 <= x0 or y1 <= y0 or not (0 <= x < W and 0 <= y < H): continue
+        yy, xx = np.mgrid[y0:y1, x0:x1].astype(f32); d = np.hypot(xx-x, yy-y)/R; w = np.clip((1.5-d)/.5, 0, 1); w = w*w*(3-2*w); c = float(np.median(D[max(yi-4, 0):yi+5, max(xi-4, 0):xi+5])); D[y0:y1, x0:x1] += (c-D[y0:y1, x0:x1])*w
+    return D
+def front_stars(dist, big, k=5.5, reach=50, solid=None):
+    """Large stars close to the edge of a front layer belong wholly to it; dist = pixels outside that layer. Returns their list."""
+    H, W = dist.shape; return np.array([b for b in big if 0 <= b[0] < W and 0 <= b[1] < H and dist[int(b[1]), int(b[0])] < k*b[2]+4+reach], f32).reshape(-1, 3)
+def pad_top(gas, tab, frac, dark=0.10, seed=3, clean=None):
     """Continue the sky above the frame (for the dome): smooth extension of the top rows, their texture mirrored, stars re-dealt."""
-    H, W = gas.shape[:2]; p = int(H*frac); top = gas[:p][::-1]; big = np.vstack([np.zeros((p, W, 3), f32), gas]); m = np.zeros((H+p, W), bool); m[:p] = True; base = fill(big, m)[:p]; y = np.linspace(0, 1, p)[:, None, None]; f = dark+(1-dark)*y*y*(3-2*y)
+    H, W = gas.shape[:2]; p = int(H*frac); cl = gas if clean is None else clean; top = cl[:p][::-1]; m = np.zeros((H+p, W), bool); m[:p] = True; base = fill(np.vstack([np.zeros((p, W, 3), f32), cl]), m)[:p]; big = np.vstack([np.zeros((p, W, 3), f32), gas]); y = np.linspace(0, 1, p)[:, None, None]; f = dark+(1-dark)*y*y*(3-2*y)
     big[:p] = np.clip((base+(top-blur(top, 70))*np.clip(y*1.5, 0, 1))*f, 0, 1); rs = np.random.RandomState(seed); uv = tab["uv"]; k = np.flatnonzero((uv[:, 1] < frac) & (tab["size"] < 0.03)); v2 = (p-uv[k, 1]*H)/(H+p); u2 = (uv[k, 0]+0.37+0.02*rs.rand(len(k))) % 1.0
     out = {a: np.concatenate([b, b[k]]) for a, b in tab.items()}; out["uv"] = np.vstack([np.c_[uv[:, 0], (uv[:, 1]*H+p)/(H+p)], np.c_[u2, v2]]).astype(f32); return big, out, p
 def clouds(h, w, seed=1, base=6, octaves=6, stretch=(1.0, 1.0), rough=0.55):
@@ -98,12 +134,17 @@ def guided(I, p, r, eps):
     b = lambda a: cv2.boxFilter(a, -1, (2*r+1, 2*r+1), borderType=cv2.BORDER_REPLICATE); mi, mp = b(I), b(p); a = (b(I*p)-mi*mp)/(b(I*I)-mi*mi+eps); q = mp-a*mi; return b(a)*I+b(q)
 def bandpass(L, scales, weights): return sum(w*(blur(L, a)-blur(L, b)) for (a, b), w in zip(scales, weights))
 def norm01(a, lo=1, hi=99): p, q = np.percentile(a[::8, ::8], [lo, hi]); return np.clip((a-p)/(q-p+1e-9), 0, 1)
+def cached2(name, fn):
+    import pickle; p = f"{fl.SCR}/tex/_small_{name}.pkl"
+    if not os.path.exists(p): g, t, b = fn(); pickle.dump((np.round(g*65535).astype(np.uint16), t, b), open(p, "wb"), 4); return g, t, b
+    g, t, b = pickle.load(open(p, "rb")); return g.astype(f32)/65535, t, b
 def cached(name, fn):
     """Keep slow star separations on disk so depth work can be repeated quickly."""
     import pickle; p = f"{fl.SCR}/tex/_lift_{name}.pkl"
     if not os.path.exists(p): g, t, A, m = fn(); pickle.dump((np.round(g*65535).astype(np.uint16), t, A), open(p, "wb"), 4)
     g, t, A = pickle.load(open(p, "rb")); return g.astype(f32)/65535, t, A
 def save(name, back=None, backD=None, front=None, alpha=None, frontD=None, stars=None, atlas=None, dw=2048, **extra):
+    if atlas is None and stars is not None: atlas = np.zeros((64, 64, 3), np.uint8)
     u8 = lambda a: np.round(np.clip(a, 0, 1)*255).astype(np.uint8); d2 = lambda d: cv2.resize(np.dstack([d, d]).astype(f32), (dw, int(round(dw*d.shape[0]/d.shape[1]))), interpolation=cv2.INTER_AREA)
     if back is not None: fl.make_tex(name+"_b", u8(back), 0, force=True); fl.make_tex(name+"_bd", d2(backD), 2, force=True)
     if front is not None: fl.make_tex(name+"_f", np.dstack([u8(front), u8(alpha)]), 0, force=True); fl.make_tex(name+"_fd", d2(frontD), 2, force=True)

@@ -13,6 +13,7 @@ struct Sprite { float c[3]; float ex[3]; float ey[3]; float u0,v0,u1,v1; float r
 extern "C" {
 void sky_rows(const Cam*, float*, float*, float*, const Tex*, const float*, float, float, int, int);
 void earth_rows(const Cam*, float*, float*, float*, const Earth*, const Tex*, const Tex*, const Tex*, const Tex*, int, int);
+void hole_rows(const Cam*, const struct Hole*, const Tex*, float*, float*, float*, int, int);
 void body_rows(const Cam*, float*, float*, float*, const Body*, const Tex*, const Tex*, const Tex*, int, int);
 void shell_rows(const Cam*, float*, float*, float*, const Shell*, const Tex*, const Tex*, int, int);
 void down2(const float*, float*, int, int, int, int); void blurh(const float*, float*, int, int, int, int); void blurv(const float*, float*, int, int, int, int);
@@ -36,6 +37,7 @@ void fl_clear(float* p, long n) { long bs = 1<<18;
   for (long i = 0; i < n; i += bs) memset(p+i, 0, sizeof(float)*std::min(bs, n-i)); }
 void fl_sky(const Cam* c, float* R, float* G, float* B, const Tex* T, const float* gain, float sat, float flo) { ROWS(c->H, 16) sky_rows(c,R,G,B,T,gain,sat,flo,y0,std::min(y0+16,c->H)); }
 void fl_earth(const Cam* c, float* R, float* G, float* B, const Earth* E, const Tex* a, const Tex* b, const Tex* d, const Tex* e) { ROWS(c->H, 8) earth_rows(c,R,G,B,E,a,b,d,e,y0,std::min(y0+8,c->H)); }
+void fl_hole(const Cam* c, float* R, float* G, float* B, const struct Hole* H, const Tex* sky) { ROWS(c->H, 8) hole_rows(c,H,sky,R,G,B,y0,std::min(y0+8,c->H)); }
 void fl_body(const Cam* c, float* R, float* G, float* B, const Body* E, const Tex* a, const Tex* b, const Tex* d) { ROWS(c->H, 8) body_rows(c,R,G,B,E,a,b,d,y0,std::min(y0+8,c->H)); }
 
 void fl_shell(const Cam* c, float* R, float* G, float* B, const Shell* S, const Tex* T, const Tex* D) { ROWS(c->H, 8) shell_rows(c,R,G,B,S,T,D,y0,std::min(y0+8,c->H)); }
@@ -93,7 +95,13 @@ long fl_model_draw(const Cam* c, Model* m, const Geo* g, const World* w, const T
 RTCScene fl_model_scene(Model* m) { return m->top; }
 
 // Bloom: energy-preserving blur pyramid. weights per level; amount = fraction of light scattered.
-void fl_bloom(float** P, int W, int H, int lev, const float* wt, float amount, float thresh) {
+long fl_bad = 0;
+long fl_nbad() { return fl_bad; }
+void fl_bloom(float** P, int W, int H, int lev, const float* wt, float amount, float thresh) { /* one bad pixel would spread through the glow: replace non-finite values by black, using the bit pattern so fast math cannot skip the test */ long nbad = 0;
+  for (int ch = 0; ch < 3; ch++) { unsigned* q = (unsigned*)P[ch]; const long n = (long)W*H;
+_Pragma("omp parallel for reduction(+:nbad)")
+    for (long i = 0; i < n; i++) { bool b = (q[i] & 0x7f800000u) == 0x7f800000u; nbad += b; q[i] = b ? 0u : q[i]; } }
+  fl_bad = nbad;
   for (int ch = 0; ch < 3; ch++) { std::vector<std::vector<float>> S(lev+1); std::vector<int> ws(lev+1), hs(lev+1); ws[0] = W; hs[0] = H; const float* src = P[ch];
     for (int l = 1; l <= lev; l++) { ws[l] = ws[l-1]/2; hs[l] = hs[l-1]/2; S[l].resize((size_t)ws[l]*hs[l]); std::vector<float> t((size_t)ws[l]*hs[l]); const float* s = l == 1 ? src : S[l-1].data();
       ROWS(hs[l], 16) down2(s, S[l].data(), ws[l-1], hs[l-1], y0, std::min(y0+16, hs[l]));

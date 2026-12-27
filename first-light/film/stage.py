@@ -59,7 +59,9 @@ class Nebula:
         if keep is not None: fade = fade*keep
         k = s.kind == 0; tw = s.m.T.w; pxu = s.k*s.r/d/pix                 # screen pixels per unit of image width
         i = np.flatnonzero(k & (fade > 0)); F = s.flux[i]*(pxu[i]**2/4e6)[:, None]*(fade[i]*gain)[:, None]*np.array(tint); s0 = np.sqrt((s.core[i]*pxu[i]*0.55)**2+(star_sigma(f)*0.85*sig)**2); fr.points(cam, P[i], F.astype(np.float32), np.minimum(s0, 6))
-        i = np.flatnonzero((~k) & (fade > 0)); i = i[np.argsort(-d[i])]; n = P[i]/d[i, None]; ex = s.ex[i]-n*(s.ex[i]*n).sum(1, keepdims=True); ex /= np.linalg.norm(ex, axis=1, keepdims=True); ey = np.cross(ex, n); h = (s.size[i]*s.k[i]*s.r[i]*grow)[:, None]
+        i = np.flatnonzero((~k) & (fade > 0))
+        if not len(i): return fr
+        i = i[np.argsort(-d[i])]; n = P[i]/d[i, None]; ex = s.ex[i]-n*(s.ex[i]*n).sum(1, keepdims=True); ex /= np.linalg.norm(ex, axis=1, keepdims=True); ey = np.cross(ex, n); h = (s.size[i]*s.k[i]*s.r[i]*grow)[:, None]
         a = np.zeros(len(i), fl.SPR); a["c"] = P[i]; a["ex"] = ex*h; a["ey"] = ey*h; a["uv"] = s.rect[i]; a["rgb"] = (fade[i]*gain*pgain)[:, None]*np.array(tint); fr.sprites(cam, a, s.at); return fr
 # ---- Earth ----
 REGIONS = {"reg_gulf": (-98.24, 13.6, -67.52, 39.2), "reg_aden": (35.0, -2.0, 65.72, 23.6), "reg_guiana": (-64.0, -6.24, -43.52, 14.24), "nreg_gulf": (-104.0, 8.0, -65.68, 43.0), "reg_cape": (-81.9, 27.4, -79.65, 29.65)}

@@ -3,11 +3,12 @@
 // Spacecraft renderer: Embree ray tracing, GGX metals, crinkled foil, one bounce of environment light.
 struct Mat { float col[3]; float metal; float rough, bump, freq, emis; float col2[3]; float p0; int kind; int pad[3]; };
 struct Lobe { float dir[3]; float sharp; float col[3]; float pad; };
+struct Lamp { float pos[3]; float rad; float col[3]; float pad; };   // small warm light, e.g. a fire: position relative to the camera
 struct World {
   float sun[3]; float sunI; float sunc[3]; float sunr;       // direction, irradiance, colour, angular radius
   float Ec[3]; float Er; float EM[9]; float Eon, Eamb, skyk; // Earth centre relative to craft (km), radius, rotation
   float skyM[9]; float fill[3]; float pad;
-  int nlobe, frame, spp, bounces; Lobe lobes[6];
+  int nlobe, frame, spp, bounces; Lobe lobes[6]; int nlamp, padl[3]; Lamp lamps[4];
 };
 struct Geo { const float * uniform V; const float * uniform N; const float * uniform P0; const int * uniform I; const int * uniform mid; const int * uniform pbase; const float * uniform xf; const Mat * uniform mats; const float * uniform UV; const uniform Tex * uniform * uniform texs; };
 
@@ -20,6 +21,7 @@ inline void trace(uniform RTCScene sc, float3 O, float3 D, float tn, float tf, H
 inline bool occluded(uniform RTCScene sc, float3 O, float3 D, float tn, float tf) {
   varying RTCRay r; r.org_x=O.x; r.org_y=O.y; r.org_z=O.z; r.dir_x=D.x; r.dir_y=D.y; r.dir_z=D.z; r.tnear=tn; r.tfar=tf; r.time=0; r.mask=-1; r.flags=0; r.id=0; rtcOccludedV(sc, &r); return r.tfar < 0;
 }
+struct UV2 { float a, b; };
 struct Surf { float3 P, N, Ng, col, F0, em; float rough, metal; };
 
 static noinline float3 env(const uniform World * uniform w, const uniform Tex * uniform sky, const uniform Tex * uniform earth, float3 d, float blur) {
@@ -37,7 +39,7 @@ static noinline float3 env(const uniform World * uniform w, const uniform Tex * 
       ec = mk3(c.r*k*sstep(-0.05f,0.35f,nl) + 0.010f*k, c.g*k*sstep(-0.05f,0.25f,nl)*0.98f + 0.022f*k, c.b*k*1.05f + 0.05f*k); ec = ec + mk3(0.06f,0.13f,0.27f)*(rim*k*1.1f + 0.012f*w->sunI*sstep(-0.12f,0.2f,nl)); ec = ec*w->Eamb;
     }
     // atmosphere glow at the horizon
-    float hal = select(b > 0, exp(-max(lim,0.f)/max(9.f, soft*0.5f)), 0.f)*(1-ecov); float3 PT = norm3(d*b - (float3)C); float g = sat(dot3(PT,S)+0.15f)*w->sunI*0.05f*w->Eamb; o = o + mk3(0.25f,0.5f,1.f)*(hal*g);
+    float hal = select(b > 0, sexp(-max(lim,0.f)/max(9.f, soft*0.5f)), 0.f)*(1-ecov); float3 PT = norm3(d*b - (float3)C); float g = sat(dot3(PT,S)+0.15f)*w->sunI*0.05f*w->Eamb; o = o + mk3(0.25f,0.5f,1.f)*(hal*g);
     o = o*(1-ecov) + ec*ecov;
   }
   if (w->skyk > 0) cif (ecov < 1) {
@@ -45,7 +47,7 @@ static noinline float3 env(const uniform World * uniform w, const uniform Tex * 
     float u = 0.5f - satan2(q.y,q.x)/TWOPI; u -= floor(u); float v = 0.5f - asin(clamp(q.z,-1.f,1.f))/PI; RGBA c = tex_tri(sky,u,v,max(blur,0.002f)*sky->w/TWOPI);
     o = o + mk3(c.r,c.g,c.b)*(w->skyk*(1-ecov));
   }
-  for (uniform int i = 0; i < w->nlobe; i++) { float c = d.x*w->lobes[i].dir[0]+d.y*w->lobes[i].dir[1]+d.z*w->lobes[i].dir[2]; uniform float s0 = w->lobes[i].sharp; float s = s0/(1.f+s0*blur*blur); float k = exp(s*(c-1.f))*(s/s0)*(1-ecov); o = o + mk3(w->lobes[i].col[0],w->lobes[i].col[1],w->lobes[i].col[2])*k; }
+  for (uniform int i = 0; i < w->nlobe; i++) { float c = d.x*w->lobes[i].dir[0]+d.y*w->lobes[i].dir[1]+d.z*w->lobes[i].dir[2]; uniform float s0 = w->lobes[i].sharp; float s = s0/(1.f+s0*blur*blur); float k = sexp(s*(c-1.f))*(s/s0)*(1-ecov); o = o + mk3(w->lobes[i].col[0],w->lobes[i].col[1],w->lobes[i].col[2])*k; }
   return o;
 }
 
@@ -92,6 +94,15 @@ static noinline void surface(const uniform Geo * uniform g, const Hit &h, float3
   cif (m.kind == 4) { // panelled hull: faint seams and tone variation, p0 = panel size
     float gx = po.x/m.p0, gy = po.y/m.p0, gz = po.z/m.p0; unsigned int hh = hash3((int)floor(gx),(int)floor(gy),(int)floor(gz)); col = col*(0.90f + 0.16f*((hh&255)/255.f));
   }
+  if (any(m.kind == 6)) { cif (m.kind == 6) { // coursed limestone: rows of cut blocks with worn joints, each stone its own tone and tilt
+    bool top = abs(gn.z) > 0.7f; float rr = sqrt(po.x*po.x+po.y*po.y); bool cyl = po.z > 8.0f && rr < 6.5f; UV2 uv; uv.a = select(top, po.x, select(cyl, satan2(po.y,po.x)*5.5f, po.x*(-gn.y) + po.y*gn.x)); uv.b = select(top, po.y, po.z);
+    float hh = select(top, m.p0*2.0f, m.p0); float rw = floor(uv.b/hh); float fv = uv.b/hh - rw; unsigned int h1 = hash3((int)rw, 17, (int)select(top,1.f,0.f)); float len = hh*(1.55f + 0.9f*((h1&255)/255.f)); float uu = uv.a/len + ((h1>>8)&255)/255.f; float cl = floor(uu); float fu = uu - cl; unsigned int h2 = hash3((int)cl, (int)rw, 91);
+    float du = min(fu, 1-fu)*len, dv = min(fv, 1-fv)*hh; float wob = 0.012f*noise3(uv.a*7.f, uv.b*7.f, 2.f); float aa = pix*h.t; float jd = min(du,dv) + wob; float jn = 1 - sstep(0.004f, 0.034f + aa*0.8f, jd); jn *= sat(1.5f - aa/0.10f);
+    float tone = 0.80f + 0.40f*((h2&255)/255.f); float wear = fbm(uv.a*0.9f, uv.b*0.9f, 5.f, 4), streak = fbm(uv.a*1.6f, uv.b*0.16f, 9.f, 3); float g2 = sat(1.4f - aa/0.05f)*noise3(uv.a*21.f, uv.b*21.f, 3.f);
+    float k = tone*(1 + 0.42f*wear + 0.30f*streak + 0.12f*g2)*(1 - 0.72f*jn); col = mk3(col.x*k*(1+0.05f*((h2>>8&255)/127.5f-1)), col.y*k, col.z*k*(1-0.07f*((h2>>8&255)/127.5f-1))); float lich = sstep(0.18f, 0.42f, fbm(uv.a*0.35f+4.f, uv.b*0.5f, 1.f, 4)); col = col*(1 - 0.45f*lich);
+    float tx = ((h2>>16&255)/127.5f-1)*0.13f, tz = ((h2>>24&255)/127.5f-1)*0.13f; float be = sat(1.5f - aa/0.10f)*0.55f*(1 - sstep(0.f, 0.075f, min(du,dv))); float sx = select(fu < 0.5f, -1.f, 1.f), sz = select(fv < 0.5f, -1.f, 1.f); bool uc = du < dv; float3 tu = sel3(top, mk3(1,0,0), norm3(mk3(-gn.y, gn.x, 0.0001f))), tv = sel3(top, mk3(0,1,0), mk3(0,0,1));
+    n = norm3(n + tu*(tx + select(uc, sx*be, 0.f) + 0.10f*g2) + tv*(tz + select(uc, 0.f, sz*be)));
+  } }
   // to world
   int xi = 12*h.inst; float3 X = mk3(g->xf[xi],g->xf[xi+4],g->xf[xi+8]), Y = mk3(g->xf[xi+1],g->xf[xi+5],g->xf[xi+9]), Z = mk3(g->xf[xi+2],g->xf[xi+6],g->xf[xi+10]);
   n = norm3(X*n.x+Y*n.y+Z*n.z); gn = norm3(X*gn.x+Y*gn.y+Z*gn.z); 
@@ -143,6 +154,9 @@ export void mesh_tile(const uniform Cam * uniform c, uniform RTCScene sc, const 
           float3 S = mk3(w->sun[0],w->sun[1],w->sun[2]); float3 T0,B0; basis(S,T0,B0); float b1 = c3 + ii*0.8191725f, b2 = c4 + ii*0.6710436f; b1 -= floor(b1); b2 -= floor(b2);
           float vis = 0; cif (w->sunI > 0 && dot3(s.Ng,S) > 0 && dot3(s.N,S) > 0) { float rr = w->sunr*sqrt(b1); float ss,cc; sincos(TWOPI*b2,&ss,&cc); vis = select(occluded(sc,Po,norm3(S+T0*(rr*cc)+B0*(rr*ss)),1e-3f,1e4f),0.f,1.f); }
           float3 o = sunlit(w,s,V,vis) + s.em;
+          for (uniform int q = 0; q < w->nlamp; q++) { // fires: inverse-square light with a soft shadow
+            float3 L = mk3(w->lamps[q].pos[0],w->lamps[q].pos[1],w->lamps[q].pos[2]) + (T0*(b1-0.5f)+B0*(b2-0.5f))*(2*w->lamps[q].rad) - Po; float d2 = dot3(L,L); float dl = sqrt(d2); L = L*(1.f/dl); float nl = dot3(s.N,L);
+            cif (nl > 0 && dot3(s.Ng,L) > 0) { float v2 = select(occluded(sc,Po,L,1e-3f,dl*0.98f),0.f,1.f); float kk = nl*v2/(PI*(d2 + w->lamps[q].rad*w->lamps[q].rad)); o = o + mk3(s.col.x*w->lamps[q].col[0]*kk, s.col.y*w->lamps[q].col[1]*kk, s.col.z*w->lamps[q].col[2]*kk); } }
           float u1 = c5 + ii*0.5497005f, u2 = c6 + ii*0.8812715f; u1 -= floor(u1); u2 -= floor(u2);
           if (w->bounces == 0) { // cheap light: sky seen along the normal and the mirror direction, no extra rays
             float3 L1 = env(w,sky,earth,s.N,1.2f); float3 rd0 = d - s.N*(2*dot3(d,s.N)); float3 L2 = env(w,sky,earth,rd0,max(s.rough,0.15f)); float3 kd = s.col*(1-s.metal); o = o + mk3(kd.x*L1.x+s.F0.x*L2.x, kd.y*L1.y+s.F0.y*L2.y, kd.z*L1.z+s.F0.z*L2.z);

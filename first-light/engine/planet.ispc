@@ -16,9 +16,9 @@ struct Earth {
 #define RT 6471.f
 inline float chap(float X, float h, float c) { // Schueler's Chapman-function approximation
   float s = sqrt(X + h);
-  float up = s/(s*max(c,0.f)+1.f)*exp(-h);
+  float up = s/(s*max(c,0.f)+1.f)*sexp(-h);
   float x0 = sqrt(max(1.f-c*c,0.f))*(X+h);
-  float dn = 2.f*sqrt(x0)*exp(min(X-x0, 20.f)) - s/(1.f - s*min(c,0.f))*exp(-h);
+  float dn = 2.f*sqrt(x0)*sexp(min(X-x0, 20.f)) - s/(1.f - s*min(c,0.f))*sexp(-h);
   return select(c >= 0, up, dn);
 }
 static const uniform float BR[3] = {5.802e-3f, 13.558e-3f, 33.1e-3f};
@@ -29,7 +29,7 @@ static noinline void sun_trans(float h, float cs, uniform float mie, float &tr, 
   float q = r/(RG+25.f); float mf = rsqrt(max(1.f - q*q*sn2, 0.004f)); float oz = 15.f*select(h < 25.f, mf, select(cs < 0, 2.f*mf, 0.f));
   // geometric shadow of the solid Earth, with a soft edge for the solar disc
   float b = r*sqrt(sn2) - RG; float lit = select(cs >= 0, 1.f, sstep(-6.f, 6.f, b));
-  tr = lit*exp(-min(BR[0]*odr + 4.4e-3f*odm + BO[0]*oz, 60.f)); tg = lit*exp(-min(BR[1]*odr + 4.4e-3f*odm + BO[1]*oz, 60.f)); tb = lit*exp(-min(BR[2]*odr + 4.4e-3f*odm + BO[2]*oz, 60.f));
+  tr = lit*sexp(-min(BR[0]*odr + 4.4e-3f*odm + BO[0]*oz, 60.f)); tg = lit*sexp(-min(BR[1]*odr + 4.4e-3f*odm + BO[1]*oz, 60.f)); tb = lit*sexp(-min(BR[2]*odr + 4.4e-3f*odm + BO[2]*oz, 60.f));
 }
 export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform float G[], uniform float B[], const uniform Earth * uniform E,
                        const uniform Tex * uniform day, const uniform Tex * uniform region, const uniform Tex * uniform cloud, const uniform Tex * uniform nite,
@@ -95,10 +95,10 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
           float f0 = select(hit, 1-(1-a0)*(1-a0), 0.5f+0.5f*(2*a0-1)*abs(2*a0-1)), f1 = select(hit, 1-(1-a1)*(1-a1), 0.5f+0.5f*(2*a1-1)*abs(2*a1-1));
           float dt = (f1-f0)*len; float t = t0 + (f0 + (f1-f0)*(0.3f+0.4f*jit))*len;
           float3 P = d*t - (float3)C; float r = sqrt(dot3(P,P)); float h = max(r - RG, 0.f); float cs = dot3(P,(float3)S)/r;
-          float rr = exp(-h/8.f), rm = exp(-h/1.2f)*E->mie, rz = max(0.f, 1-abs(h-25.f)/15.f);
+          float rr = sexp(-h/8.f), rm = sexp(-h/1.2f)*E->mie, rz = max(0.f, 1-abs(h-25.f)/15.f);
           float dr = rr*dt, dm = rm*dt, dz = rz*dt; odr += dr*0.5f; odm += dm*0.5f; odz += dz*0.5f;
           float tr,tg,tb; sun_trans(h, cs, E->mie, tr,tg,tb);
-          float vr = exp(-(BR[0]*odr + 4.4e-3f*odm + BO[0]*odz)), vg = exp(-(BR[1]*odr + 4.4e-3f*odm + BO[1]*odz)), vb = exp(-(BR[2]*odr + 4.4e-3f*odm + BO[2]*odz));
+          float vr = sexp(-(BR[0]*odr + 4.4e-3f*odm + BO[0]*odz)), vg = sexp(-(BR[1]*odr + 4.4e-3f*odm + BO[1]*odz)), vb = sexp(-(BR[2]*odr + 4.4e-3f*odm + BO[2]*odz));
           float mi = 4.0e-3f*dm*pmm; float ms = 0.060f*sstep(-0.10f, 0.45f, cs), mm = 4.0e-3f*dm*ms*0.8f;   // light scattered more than once keeps its blue: whitens the daylight horizon
           ir += tr*vr*(BR[0]*dr*pr + mi) + vr*(BR[0]*dr*ms*0.62f + mm*0.70f); ig += tg*vg*(BR[1]*dr*pr + mi) + vg*(BR[1]*dr*ms*0.88f + mm*0.90f); ib += tb*vb*(BR[2]*dr*pr + mi) + vb*(BR[2]*dr*ms*1.25f + mm*1.15f);
           odr += dr*0.5f; odm += dm*0.5f; odz += dz*0.5f;
@@ -106,7 +106,7 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
         // cheap multiple-scattering lift
         ir *= E->sunI*1.12f; ig *= E->sunI*1.10f; ib *= E->sunI*1.06f;
       }
-      float vr = exp(-(BR[0]*odr + 4.4e-3f*odm + BO[0]*odz)), vg = exp(-(BR[1]*odr + 4.4e-3f*odm + BO[1]*odz)), vb = exp(-(BR[2]*odr + 4.4e-3f*odm + BO[2]*odz));
+      float vr = sexp(-(BR[0]*odr + 4.4e-3f*odm + BO[0]*odz)), vg = sexp(-(BR[1]*odr + 4.4e-3f*odm + BO[1]*odz)), vb = sexp(-(BR[2]*odr + 4.4e-3f*odm + BO[2]*odz));
       uniform int o = y*c->W; float bgr = R[o+x], bgg = G[o+x], bgb = B[o+x];
       // night airglow: thin emitting shells (green 557.7 nm at 96 km, faint red-orange below 90 km)
       float ag = 0, ao = 0;
@@ -133,7 +133,7 @@ struct Body {
   float rotu, time, haze, hazew; float hazec[3]; float term;
 };
 inline float jet(float lat) { // zonal wind profile (Jupiter-like, normalised): alternating jets, fastest at the equator
-  float a = lat*57.2958f; return exp(-(a*a)/50.f) + 0.55f*exp(-(a-23.f)*(a-23.f)/8.f) - 0.35f*exp(-(a-17.f)*(a-17.f)/8.f) - 0.45f*exp(-(a+19.f)*(a+19.f)/9.f) + 0.35f*exp(-(a+27.f)*(a+27.f)/10.f) + 0.12f*sin(a*0.45f)*sstep(28.f,36.f,abs(a));
+  float a = lat*57.2958f; return sexp(-(a*a)/50.f) + 0.55f*sexp(-(a-23.f)*(a-23.f)/8.f) - 0.35f*sexp(-(a-17.f)*(a-17.f)/8.f) - 0.45f*sexp(-(a+19.f)*(a+19.f)/9.f) + 0.35f*sexp(-(a+27.f)*(a+27.f)/10.f) + 0.12f*sin(a*0.45f)*sstep(28.f,36.f,abs(a));
 }
 export void body_rows(const uniform Cam * uniform c, uniform float R[], uniform float G[], uniform float B[], const uniform Body * uniform Q,
                       const uniform Tex * uniform T, const uniform Tex * uniform NT, const uniform Tex * uniform RTx, uniform int y0, uniform int y1) {
@@ -162,7 +162,7 @@ export void body_rows(const uniform Cam * uniform c, uniform float R[], uniform 
         RGBA s;
         if (Q->flow) { // advected small-scale detail so the cloud deck stays crisp close up
           float3 w = pu*38.f; float n1 = noise3(w.x+Q->time*30.f, w.y, w.z*2.2f), n2 = noise3(w.x*2.7f+9.f, w.y*2.7f+Q->time*50.f, w.z*6.f);
-          s = tex_tri(T, uu + 0.0006f*n1 + 0.0003f*n2, sat(vv + 0.0005f*n2), fp); float k = 1 + 0.10f*n2 + 0.06f*noise3(w.x*7.f,w.y*7.f,w.z*20.f); s.r*=k; s.g*=k; s.b*=k;
+          float ua = uu + 0.0006f*n1 + 0.0003f*n2; ua -= floor(ua); s = tex_tri(T, ua, sat(vv + 0.0005f*n2), fp); float k = 1 + 0.10f*n2 + 0.06f*noise3(w.x*7.f,w.y*7.f,w.z*20.f); s.r*=k; s.g*=k; s.b*=k;
         } else s = tex_tri(T, uu, vv, fp);
         if (Q->has_norm) { // slope map: east and north gradients
           RGBA n = tex_tri(NT, uu, vv, fp*NT->w/T->w); float gx = (n.r-0.5f)*Q->bump, gy = (n.g-0.5f)*Q->bump;
@@ -176,11 +176,11 @@ export void body_rows(const uniform Cam * uniform c, uniform float R[], uniform 
           float ru = (rr-Q->ring0)/(Q->ring1-Q->ring0); cif (ts > 0 && ru > 0 && ru < 1) { RGBA q = tex_bilin(RTx, ru, 0.5f, 2); sh = 1 - 0.92f*sat(q.a*Q->ringT); }
         }
         float lk = 1 - Q->limb*(1-mu)*(1-mu); k *= Q->sunI*sh*lk;
-        float hz = Q->haze*pow(1-mu, 3.f)*sat(geo*1.5f+0.1f)*Q->sunI*sh;
+        float hz = Q->haze*pow(sat(1-mu)+1e-6f, 3.f)*sat(geo*1.5f+0.1f)*Q->sunI*sh;
         float rr = s.r*(k + Q->amb[0]) + hz*Q->hazec[0], gg = s.g*(k + Q->amb[1]) + hz*Q->hazec[1], bb = s.b*(k + Q->amb[2]) + hz*Q->hazec[2];
         r = r*(1-edge) + rr*edge*Q->expo; g = g*(1-edge) + gg*edge*Q->expo; bl = bl*(1-edge) + bb*edge*Q->expo;
       }
-      if (Q->haze > 0) cif (b > 0 && edge < 1) { float alt = (dist - Q->radius)/Q->radius; float3 PT = norm3(cl); float geo = dot3(PT,(float3)Sb0); float hz = Q->haze*exp(-max(alt,0.f)/Q->hazew)*sat(geo+0.25f)*Q->sunI*Q->expo*(1-edge); r += hz*Q->hazec[0]; g += hz*Q->hazec[1]; bl += hz*Q->hazec[2]; }
+      if (Q->haze > 0) cif (b > 0 && edge < 1) { float alt = (dist - Q->radius)/Q->radius; float3 PT = norm3(cl); float geo = dot3(PT,(float3)Sb0); float hz = Q->haze*sexp(-max(alt,0.f)/Q->hazew)*sat(geo+0.25f)*Q->sunI*Q->expo*(1-edge); r += hz*Q->hazec[0]; g += hz*Q->hazec[1]; bl += hz*Q->hazec[2]; }
       if (Q->has_ring) {
         uniform float3 Cr = umk3(Cb.x,Cb.y,Cb.z*Q->flat); float t = Cr.z/select(abs(db.z)<1e-6f,1e-6f,db.z);
         cif (t > 0 && (t < tb || edge < 1)) {

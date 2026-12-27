@@ -21,7 +21,7 @@ export void upadd(const uniform float s[], uniform int w, uniform int h, uniform
 }
 struct Grade { float expo, knee, maxw, sat_, gamma_, lift, vign, grain, fade, tint[3], frame, bits; int proj; float cx, cy, rad; };
 inline float shoulder(float x, uniform float k, uniform float w) { // identity below the knee, then a smooth roll-off reaching 1.0 at w
-  float t = max(x - k, 0.f); uniform float s = 1.f - k; float y = k + s*(1.f - exp(-t/s*1.0f)); return select(x < k, x, y);
+  float t = max(x - k, 0.f); uniform float s = 1.f - k; float y = k + s*(1.f - sexp(-t/s*1.0f)); return select(x < k, x, y);
 }
 inline float lin2srgb(float c) { c = max(c, 0.f); return select(c < 0.0031308f, 12.92f*c, 1.055f*pow(c, 0.41666667f) - 0.055f); }
 inline void grade_px(const uniform Grade * uniform g, float x, float y, float r, float gg, float b, float &or_, float &og, float &ob) {
