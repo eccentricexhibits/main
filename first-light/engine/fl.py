@@ -163,7 +163,7 @@ class Model:
         for _, v, n, f, m in objs: V.append(v); N.append(n); I.append(np.asarray(f, np.int64)+nv); M.append(np.broadcast_to(m, (len(f),))); nv += len(v); pb.append(pb[-1]+len(f))
         s.V = np.ascontiguousarray(np.concatenate(V), f32); s.V = np.vstack([s.V, np.zeros((2, 3), f32)]).copy(); s.N = np.ascontiguousarray(np.concatenate(N), f32); s.I = np.ascontiguousarray(np.concatenate(I), np.int32); s.mid = np.ascontiguousarray(np.concatenate(M), np.int32); s.pb = np.array(pb, np.int32); s.n = len(objs); s.vb = np.cumsum([0]+[len(o[1]) for o in objs]); s.P0 = s.V.copy()
         s.mats = (Mat*len(mats))()
-        for q, m in zip(s.mats, mats): q.col[:] = m["col"]; q.metal, q.rough, q.bump, q.freq, q.emis, q.p0, q.kind = m["metal"], m["rough"], m["bump"], m["freq"], m["emis"], m["p0"], m["kind"]; q.col2[:] = m["col2"]; q.pad[0] = m.get("tex", 0)
+        for q, m in zip(s.mats, mats): q.col[:] = m["col"]; q.metal, q.rough, q.bump, q.freq, q.emis, q.p0, q.kind = m["metal"], m["rough"], m["bump"], m["freq"], m["emis"], m["p0"], m["kind"]; q.col2[:] = m["col2"]; q.pad[0] = m.get("tex", 0); q.pad[1] = m.get("axes", 0)
         s.h = L.fl_model(P(s.V), len(s.V)-2, P(s.I, C.c_int), P(s.pb, C.c_int), s.n, int(dynamic)); s.xf = np.tile(np.eye(3, 4, dtype=f32), (s.n, 1, 1)); s.vis = np.ones(s.n, np.int32)
     def pose(s, R, t, local=None, vis=None):
         """World pose (R, t camera-relative) times optional per-object local 3x4 matrices."""

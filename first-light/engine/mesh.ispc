@@ -54,6 +54,9 @@ static noinline float3 env(const uniform World * uniform w, const uniform Tex * 
   return o;
 }
 
+inline float gauss(float x) { return sexp(-x*x); }
+inline float sqr7(float x) { return x*x; }
+inline float seam(float d, float w, float fw) { float s = w + fw*0.7f; return gauss(d/s)*min(1.f, 1.3f*w/s); }   // a dark joint w wide, averaged over the pixel
 static noinline void surface(const uniform Geo * uniform g, const Hit &h, float3 O, float3 D, float pix, Surf &s) {
   int gp = g->pbase[h.inst] + h.gp; int a = g->I[3*gp], b = g->I[3*gp+1], c = g->I[3*gp+2]; float wu = h.u, wv = h.v, ww = 1-wu-wv;
   float3 A = mk3(g->V[3*a],g->V[3*a+1],g->V[3*a+2]), B = mk3(g->V[3*b],g->V[3*b+1],g->V[3*b+2]), C = mk3(g->V[3*c],g->V[3*c+1],g->V[3*c+2]);
@@ -65,9 +68,6 @@ static noinline void surface(const uniform Geo * uniform g, const Hit &h, float3
     float den = sqrt(abs(du1*dv2-du2*dv1)/max(sqrt(dot3(cross3(B-A,C-A),cross3(B-A,C-A))), 1e-9f)); int ti = m.pad[0];
     foreach_unique (k in ti) { const uniform Tex * uniform T = g->texs[k-1]; RGBA q = tex_tri(T, tu, tv, pix*h.t*den*T->w); col = mk3(q.r*m.col[0], q.g*m.col[1], q.b*m.col[2]); }
   } }
-  if (any(m.kind == 5)) { cif (m.kind == 5) {   // orbiter skin: white blankets above, black tiles where the rest-pose normal points to the belly (-y), with a fine tile grid
-    float3 rn = norm3(cross3(mk3(g->P0[3*b]-g->P0[3*a],g->P0[3*b+1]-g->P0[3*a+1],g->P0[3*b+2]-g->P0[3*a+2]), mk3(g->P0[3*c]-g->P0[3*a],g->P0[3*c+1]-g->P0[3*a+1],g->P0[3*c+2]-g->P0[3*a+2]))); float w5 = sstep(0.35f, 0.55f, m.p0*rn.y); col = col*(1-w5) + mk3(m.col2[0],m.col2[1],m.col2[2])*w5;
-  } }
   // procedural detail in rest-pose coordinates, faded out below pixel size
   float dist = h.t; float det = sat(1.5f - pix*dist*m.freq*1.2f);
   if (any(m.bump > 0)) {
@@ -76,15 +76,18 @@ static noinline void surface(const uniform Geo * uniform g, const Hit &h, float3
       // crumpled foil: every facet is a flat plate with its own tilt, at two sizes, plus a soft billow
       float3 tl = {0,0,0}; float cre = 1;
       for (uniform int oc = 0; oc < 2; oc++) {
-        uniform float fs = oc == 0 ? 1.f : 2.9f; float3 r = q*fs + noise3(q.x*fs*1.7f, q.y*fs*1.7f, q.z*fs*1.7f)*0.35f; float3 fl0 = mk3(floor(r.x),floor(r.y),floor(r.z)), ff = r - fl0; float d1 = 9, d2 = 9; float3 bt = {0,0,0};
+        uniform float fs = oc == 0 ? 1.f : 2.9f; float3 r = q*fs + noise3(q.x*fs*1.7f, q.y*fs*1.7f, q.z*fs*1.7f)*0.35f; float3 fl0 = mk3(floor(r.x),floor(r.y),floor(r.z)), ff = r - fl0; float d1 = 9, d2 = 9, ws = 1e-6f; float3 bt = {0,0,0};
         for (uniform int cz = -1; cz <= 1; cz++) for (uniform int cy = -1; cy <= 1; cy++) for (uniform int cx = -1; cx <= 1; cx++) {
           unsigned int hh = hash3((int)fl0.x+cx, (int)fl0.y+cy, (int)fl0.z+cz + oc*131); float3 o = mk3((float)cx + ((hh & 255)/255.f), (float)cy + (((hh>>8) & 255)/255.f), (float)cz + (((hh>>16) & 255)/255.f)) - ff; float dd = dot3(o,o);
           unsigned int h2 = hh*2654435761u; float3 tt = mk3((h2 & 255)/127.5f-1.f, ((h2>>8) & 255)/127.5f-1.f, ((h2>>16) & 255)/127.5f-1.f);
-          bool nr = dd < d1; d2 = select(nr, d1, min(d2,dd)); d1 = select(nr, dd, d1); bt = sel3(nr, tt, bt);
+          bool nr = dd < d1; d2 = select(nr, d1, min(d2,dd)); d1 = select(nr, dd, d1); float wt = sexp(-26.f*dd); bt = bt + tt*wt; ws += wt;
         }
-        float ed = sqrt(d2) - sqrt(d1); tl = tl + bt*(oc == 0 ? 0.55f : 0.30f); cre = min(cre, sstep(0.f, 0.07f + pix*dist*f*fs*1.5f, ed)*0.10f + 0.90f);
+        float ed = sqrt(d2) - sqrt(d1); tl = tl + bt*((oc == 0 ? 0.58f : 0.26f)/ws); cre = min(cre, sstep(0.f, 0.10f + pix*dist*f*fs*1.5f, ed)*0.035f + 0.965f);
       }
       float n0 = noise3(q.x*.5f,q.y*.5f,q.z*.5f); float3 bil = mk3(noise3(q.x*.5f+e,q.y*.5f,q.z*.5f)-n0, noise3(q.x*.5f,q.y*.5f+e,q.z*.5f)-n0, noise3(q.x*.5f,q.y*.5f,q.z*.5f+e)-n0)*(0.35f/e);
+      float wd = sat(1.6f - pix*dist*f*7.f); if (any(wd > 0)) {                                    // fine wrinkles, only close up: narrow ridges running every which way
+        float3 w1 = q*2.6f + tl*0.9f; float e2 = 0.05f; float a0 = noise3(w1.x,w1.y,w1.z), ax_ = noise3(w1.x+e2,w1.y,w1.z), ay_ = noise3(w1.x,w1.y+e2,w1.z), az_ = noise3(w1.x,w1.y,w1.z+e2); float rg = 1.f/(1.f + sqr7(a0*9.f)); float sg = select(a0 > 0, -1.f, 1.f)*rg;
+        tl = tl + mk3(ax_-a0, ay_-a0, az_-a0)*(sg*wd*0.42f/e2*0.35f); }
       float3 gr = (tl + bil)*(amp*4.f); n = norm3(n - (gr - n*dot3(gr,n))); float r0 = cre;
       if (any(m.kind == 1)) { float ao = 1 - (1-r0)*det; col = col*select(m.kind == 1, ao, 1.f); }
     }
@@ -101,6 +104,36 @@ static noinline void surface(const uniform Geo * uniform g, const Hit &h, float3
   cif (m.kind == 4) { // panelled hull: faint seams and tone variation, p0 = panel size
     float gx = po.x/m.p0, gy = po.y/m.p0, gz = po.z/m.p0; unsigned int hh = hash3((int)floor(gx),(int)floor(gy),(int)floor(gz)); col = col*(0.90f + 0.16f*((hh&255)/255.f));
   }
+  if (any(m.kind == 7)) { cif (m.kind == 7) { // Shuttle skins in rest-pose metres. p0: 1 = quilted thermal blankets, 2 = foam of the external tank, 3 = painted booster casing; pad[1]: 1 = nose along +x and back along +z, 2 = nose along -z and back along +y
+    int x7 = 12*h.inst; float3 X7 = mk3(g->xf[x7],g->xf[x7+4],g->xf[x7+8]); float fw = pix*h.t/sqrt(dot3(X7,X7)); bool ax = m.pad[1] == 1;
+    float3 D7 = mk3(g->xf[x7]*D.x+g->xf[x7+4]*D.y+g->xf[x7+8]*D.z, g->xf[x7+1]*D.x+g->xf[x7+5]*D.y+g->xf[x7+9]*D.z, g->xf[x7+2]*D.x+g->xf[x7+6]*D.y+g->xf[x7+10]*D.z); float3 g7 = gn*select(dot3(gn,D7) > 0, -1.f, 1.f); n = sel3(dot3(n,g7) < 0, n*-1.f, n);   // outward is towards the viewer: mirrored parts of the model are inside out
+    float3 q = sel3(ax, mk3(po.x, po.y, po.z), mk3(po.z, po.x, po.y)), g0 = sel3(ax, g7, mk3(g7.z, g7.x, g7.y)); float3 dn = {0,0,0}; float k = 1;   // q: along, across, up
+    cif (m.p0 == 1) {
+      float ln = 0;
+      if (any(m.pad[1] == 2)) { cif (m.pad[1] == 2) {   // the launch model has no paint of its own: black tiles underneath, grey carbon leading edges, payload-bay doors, elevons
+        float w7 = sstep(0.30f, 0.50f, -g0.z), ay = abs(q.y); col = col*(1-w7) + mk3(m.col2[0],m.col2[1],m.col2[2])*w7; bool wing = ay > 3.1f && q.z < 1.2f;
+        float le = select(ay < 5.1f, 6.f + (ay-3.1f)*6.f, select(ay < 5.8f, 18.f + (ay-5.1f)*1.86f, select(ay < 10.2f, 19.3f + (ay-5.8f)*0.932f, select(ay < 12.3f, 23.4f + (ay-10.2f)*1.25f, 26.03f + (ay-12.3f)*2.4f))));
+        float rc = select(wing, sstep(5.3f, 5.6f, ay)*(1 - sstep(0.34f, 0.39f + fw, q.x-le))*(1-w7), 0.f); col = col*(1-rc) + mk3(0.17f,0.17f,0.18f)*rc;
+        bool bay = ay < 3.1f && q.z > 2.0f && q.x > 6.8f && q.x < 25.3f; float t = (q.x-6.9f)/4.575f; ln = select(bay, max(seam(q.y, 0.022f, fw), max(seam((t-round(t))*4.575f, 0.018f, fw), seam(q.z-2.35f, 0.022f, fw))), 0.f);
+        ln = select(wing && ay > 4.35f && ay < 12.4f && w7 < 0.5f, max(seam(q.x-27.9f, 0.035f, fw), select(q.x > 27.9f, seam(ay-8.6f, 0.03f, fw), 0.f)), ln);
+      } }
+      float lum = 0.3f*col.x + 0.6f*col.y + 0.1f*col.z, on = sstep(0.12f, 0.45f, lum); float zc = select(ax, 0.2f, 2.2f), wr = select(ax, 3.7f, 3.15f), tz = select(ax, 3.75f, 4.75f); bool top = abs(q.y) > wr && q.z < zc + 0.6f, fin = !top && q.z > tz; float v = select(top, q.y, select(fin, q.z, atan2(q.z-zc, q.y)*2.7f)), sv = 0.8f/m.freq, su = 1.25f/m.freq; float rw = floor(v/sv); unsigned int h1 = hash3((int)rw, (int)select(top,3.f,select(fin,8.f,5.f)), 23); float uu = q.x/su + ((h1>>7)&255)/255.f, cl = floor(uu); unsigned int h2 = hash3((int)cl, (int)rw, (int)select(top,31.f,select(fin,57.f,43.f)));
+      float fu = uu-cl, fv = v/sv-rw; float du = min(fu,1-fu)*su, dv = min(fv,1-fv)*sv, de = min(du,dv); float sm = (1 - sstep(0.003f, 0.009f + fw*0.9f, de))*sat(1.6f - fw/0.030f);
+      float soil = fbm(q.x*0.35f, v*1.1f, 3.f, 4), fine = fbm(q.x*2.3f, v*5.f, 7.f, 3); k = 1 + on*((((h2&255)/127.5f-1)*0.022f + 0.12f*soil + 0.05f*fine*sat(1.6f-fw/0.03f)) - 0.17f*sm); k *= 1 - 0.55f*ln;
+      float pl = on*sat(1.5f - fw/0.03f)*0.085f*(1 - sstep(0.f, 0.07f, de)); bool uc = du < dv; float qa = on*sat(1.7f - fw/0.0055f)*0.085f, tu = select(uc, select(fu<0.5f,-1.f,1.f)*pl, 0.f) + qa*sin(q.x*247.f), tv = select(uc, 0.f, select(fv<0.5f,-1.f,1.f)*pl) + qa*sin(v*247.f) + on*0.04f*fine*sat(1.6f-fw/0.03f);   // pillows between the seams, and one-inch stitching close up
+      float3 dv3 = sel3(top, mk3(0,1,0), sel3(fin, mk3(0,0,1), norm3(mk3(0.f, -(q.z-zc), q.y+1e-4f)))); dn = mk3(tu,0,0) + dv3*tv; 
+    }
+    cif (m.p0 == 2) { // col2 = centre line (across, up) of the tank; freq > 0. The ribbed band is the intertank
+      float ya = q.y - m.col2[0], za = q.z - m.col2[1]; float th = atan2(za, ya), r = sqrt(ya*ya+za*za); float band = sstep(-2.75f, -2.65f, q.x)*(1 - sstep(4.65f, 4.75f, q.x))*sstep(3.4f, 3.7f, r);
+      float big = fbm(q.x*0.16f, th*1.6f, 1.f, 4), strk = fbm(q.x*0.10f, th*9.f, 5.f, 4), grit = fbm(q.x*3.1f, th*r*3.1f, 9.f, 3)*sat(1.6f - fw/0.12f); float ring = gauss(((q.x+2.70f)/(0.05f+fw)))*min(1.f,0.05f/(0.05f+fw)*1.4f) + gauss(((q.x-4.70f)/(0.05f+fw)))*min(1.f,0.05f/(0.05f+fw)*1.4f);
+      k = 1 + 0.20f*big + 0.16f*strk + 0.12f*grit - 0.35f*ring - 0.05f*band; float rb = band*sat(1.6f - fw/0.10f); float3 tg = mk3(0.f, -sin(th), cos(th)); dn = tg*(0.55f*rb*cos(th*108.f)) + mk3(0.06f*grit, 0.f, 0.f); k *= 1 + 0.10f*rb*sin(th*108.f);
+    }
+    cif (m.p0 == 3) { // field joints every col2[1] metres from col2[0]
+      float t = (q.x - m.col2[0])/m.col2[1]; float d0 = abs(t - round(t))*m.col2[1], t2 = t + 0.5f, d1 = abs(t2 - round(t2))*m.col2[1]; bool on3 = t > -0.3f && t < 3.4f; float wd = 0.045f + fw*0.8f, gn_ = min(1.f, 0.07f/wd);
+      float jn = select(on3, gauss((d0/wd))*gn_ + 0.35f*gauss((d1/wd))*gn_, 0.f); float strk = fbm(q.x*0.12f, q.y*1.7f, q.z*1.7f, 4), grit = fbm(q.x*1.9f, q.y*1.9f, q.z*1.9f, 3); k = (1 + 0.10f*strk + 0.05f*grit*sat(1.6f-fw/0.12f) - 0.42f*jn)*(1 - 0.55f*sstep(0.96f,0.99f,-g0.x));
+    }
+    col = col*max(k, 0.05f); float3 d3 = sel3(ax, dn, mk3(dn.y, dn.z, dn.x)); n = norm3(n + d3 - n*dot3(d3, n));
+  } }
   if (any(m.kind == 6)) { cif (m.kind == 6) { // coursed limestone: rows of cut blocks with worn joints, each stone its own tone and tilt
     bool top = abs(gn.z) > 0.7f; float rr = sqrt(po.x*po.x+po.y*po.y); bool cyl = po.z > 8.0f && rr < 6.5f; UV2 uv; uv.a = select(top, po.x, select(cyl, satan2(po.y,po.x)*5.5f, po.x*(-gn.y) + po.y*gn.x)); uv.b = select(top, po.y, po.z);
     float hh = select(top, m.p0*2.0f, m.p0); float rw = floor(uv.b/hh); float fv = uv.b/hh - rw; unsigned int h1 = hash3((int)rw, 17, (int)select(top,1.f,0.f)); float len = hh*(1.55f + 0.9f*((h1&255)/255.f)); float uu = uv.a/len + ((h1>>8)&255)/255.f; float cl = floor(uu); float fu = uu - cl; unsigned int h2 = hash3((int)cl, (int)rw, 91);

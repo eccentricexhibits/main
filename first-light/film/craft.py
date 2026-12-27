@@ -77,7 +77,7 @@ def hubble_mesh():
     for k in range(4): t = ang(45+90*k); add("black", xf(box(((R2-.07+.3)/2, 0, 10.2), (R2-.37, .014, .42)), rotm((0, 0, 1), t)))
     # high-gain antennas (+y, -y)
     for s in (1, -1):
-        o = f"hga{'p' if s > 0 else 'm'}"; add("steel", rod((0, s*R2, 9.0), (0, s*(R2+2.05), 9.35), .038, 12), o); add("frame", box((0, s*(R2+2.12), 9.40), (.20, .24, .24)), o); r = np.linspace(0, .66, 16); d = lathe([(q, q*q*.42) for q in r], 72); b = (d[0]-[0, 0, .012], -d[1], d[2][:, ::-1]); Q = rotm((1, 0, 0), -s*pi/2); [add(mt, xf(g, Q, (0, s*(R2+2.28), 9.42)), o) for mt, g in (("dish", (d[0], -d[1], d[2])), ("white", b), ("steel", lathe([(.66, .183), (.675, .19), (.66, .20)], 72)), ("steel", rod((.0, 0, 0), (0, 0, .46), .018, 8)), ("frame", lathe([(0, .42), (.06, .42), (.05, .50), (0, .50)], 20)))]
+        o = f"hga{'p' if s > 0 else 'm'}"; add("steel", rod((0, s*R2, 9.0), (0, s*(R2+2.05), 9.35), .038, 12), o); add("frame", box((0, s*(R2+2.12), 9.40), (.20, .24, .24)), o); r = np.linspace(0, .66, 34)[:, None]; an = np.linspace(0, 2*pi, 193); l = np.sqrt(1+(.84*r)**2); d = grid(np.stack([r*np.cos(an), r*np.sin(an), .42*r*r+0*an], -1), np.stack([.84*r/l*np.cos(an), .84*r/l*np.sin(an), -1/l+0*an], -1)); b = (d[0]-[0, 0, .012], -d[1], d[2][:, ::-1]); Q = rotm((1, 0, 0), -s*pi/2); [add(mt, xf(g, Q, (0, s*(R2+2.28), 9.42)), o) for mt, g in (("dish", (d[0], -d[1], d[2])), ("white", b), ("steel", lathe([(.66, .183), (.675, .19), (.66, .20)], 192)), ("steel", rod((.0, 0, 0), (0, 0, .46), .018, 8)), ("frame", lathe([(0, .42), (.06, .42), (.05, .50), (0, .50)], 20)))]
         add("steel", xf(box((R2+.03, 0, 9.0), (.12, .30, .22)), rotm((0, 0, 1), s*pi/2)))
     # original flexible roll-out solar arrays (+x, -x); pivot at z = 6.2
     for s in (1, -1):
@@ -186,11 +186,29 @@ class Hubble:
 def get(name):
     if name not in _CR: _CR[name] = {"hubble": Hubble, "webb": Webb}[name]()
     return _CR[name]
-def from_pkl(name, matfn, groups=None, scale=1.0, R=None, t=(0, 0, 0), prefix=None, drop=None, texfix=None, cull=None, split=None):
+def rounder(p, levels=2, k=.75):
+    """Split every triangle in four and lift the new points onto the curve its corner normals describe, so coarse models lose their corners. Neighbours share each lifted point: no cracks."""
+    v, n, f, uv = p["v"].astype(np.float64), p["n"].astype(np.float64), np.asarray(p["f"]), p["uv"]; n = n/np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9); tol = 1e-4*np.ptp(v, axis=0).max()
+    for _ in range(levels):
+        w = np.unique(np.round(v/tol).astype(np.int64), axis=0, return_inverse=True)[1].ravel(); A, B = f[:, [0, 1, 2]].ravel(), f[:, [1, 2, 0]].ravel(); e = np.sort(np.stack([w[A], w[B]], 1), 1); u = np.unique(e, axis=0, return_inverse=True)[1].ravel()
+        m = (v[A]+v[B])*.5; d = -.5*k*(((m-v[A])*n[A]).sum(1)[:, None]*n[A]+((m-v[B])*n[B]).sum(1)[:, None]*n[B]); c = np.bincount(u); D = np.stack([np.bincount(u, d[:, i]) for i in range(3)], 1)/c[:, None]; nv = len(v); i = np.arange(len(A)).reshape(-1, 3)+nv
+        nn = n[A]+n[B]; nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9); v = np.concatenate([v, m+D[u]]); n = np.concatenate([n, nn]); uv = None if uv is None else np.concatenate([uv, (uv[A]+uv[B])*.5])
+        f = np.concatenate([np.stack([f[:, 0], i[:, 0], i[:, 2]], 1), np.stack([i[:, 0], f[:, 1], i[:, 1]], 1), np.stack([i[:, 2], i[:, 1], f[:, 2]], 1), i])
+    return dict(p, v=v.astype(np.float32), n=n.astype(np.float32), f=f, uv=None if uv is None else uv.astype(np.float32))
+def cleaned(im, up=4):
+    """A small, noisy photo texture made fit for close-ups: noise and colour casts out, edges crisp, four times the size."""
+    import cv2
+    y = cv2.cvtColor(np.ascontiguousarray(im), cv2.COLOR_RGB2YCrCb); L = cv2.fastNlMeansDenoising(y[..., 0], None, 11, 5, 15); c = cv2.GaussianBlur(cv2.medianBlur(y[..., 1:], 5).astype(np.float32), (0, 0), 1.2)-128; m = np.hypot(c[..., 0], c[..., 1]); c *= (np.clip((m-16)/16, 0, 1))[..., None]      # keep flags and badges, drop casts
+    cl = cv2.morphologyEx(L, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (19, 19))); n, lab, st, _ = cv2.connectedComponentsWithStats(((cl.astype(int)-L) > 12).astype(np.uint8)); small = (st[:, 4] < 280) & (np.maximum(st[:, 2], st[:, 3]) < 30); small[0] = False; k = cv2.GaussianBlur(cv2.dilate(small[lab].astype(np.uint8), np.ones((3, 3), np.uint8)).astype(np.float32), (0, 0), 1.); L = np.clip(L*(1-k)+cl*k, 0, 255).astype(np.uint8)      # specks
+    h, w = L.shape; q = cv2.resize(L.astype(np.float32), (w*up, h*up), interpolation=cv2.INTER_CUBIC); r = np.ones((2*up+1, 2*up+1), np.uint8); lo, hi = cv2.GaussianBlur(cv2.erode(q, r), (0, 0), up), cv2.GaussianBlur(cv2.dilate(q, r), (0, 0), up)
+    t = np.clip((q-lo)/np.maximum(hi-lo, 1), 0, 1); s_ = np.clip((t-.5)*2.6+.5, 0, 1); s_ = s_*s_*(3-2*s_); g = np.clip((hi-lo-45)/45, 0, 1); q = q*(1-g)+(lo+(hi-lo)*s_)*g; c = cv2.resize(c, (w*up, h*up), interpolation=cv2.INTER_CUBIC)
+    return cv2.cvtColor(np.clip(np.dstack([q, c[..., 0]+128, c[..., 1]+128]), 0, 255).astype(np.uint8), cv2.COLOR_YCrCb2RGB)
+def from_pkl(name, matfn, groups=None, scale=1.0, R=None, t=(0, 0, 0), prefix=None, drop=None, texfix=None, cull=None, split=None, smooth=None):
     """NASA model file -> renderer model. matfn(part) -> material dict; groups(part) -> rigid group name."""
     import pickle, cv2
     P = pickle.load(open(f"{fl.SCR}/assets/models/{name}.pkl", "rb")); R = np.eye(3) if R is None else np.asarray(R, float); G = {}; mats = []; key = {}; texs = []
     if split: P = [q for p in P for q in split(p)]
+    if smooth: P = [rounder(p, smooth(p)) if smooth(p) else p for p in P]
     for p in P:
         if drop and drop(p): continue
         if cull is not None: k = cull(p); p = dict(p, f=p["f"][k]) if k is not None else p
@@ -216,7 +234,9 @@ def discovery():
         if "glass" in n or "blac" in n or "win-out" in n: return fl.mat((.01, .012, .016), 0, .12)
         if n == "shut-bay-fwd" or n == "shut-bay-aft": return fl.mat((.62, .63, .66), 0, .7, .05, 6.0)
         if n == "belly": return fl.mat((.03, .03, .034), 0, .8, .02, 9., usetex=False) if False else dict(fl.mat((.030, .030, .034), 0, .8, .02, 9.), usetex=False)
-        if p["texi"] is not None: return fl.mat((.92, .92, .92), 0, .62)
+        if n.startswith("OMS pod") and "back" not in n: return dict(fl.mat((.80, .80, .785), 0, .72, 0, 1.25, kind=7, p0=1), usetex=False, axes=1)
+        if n == "shut-bay": return fl.mat((.92, .92, .92), 0, .62)
+        if p["texi"] is not None: return dict(fl.mat((.90, .90, .885), 0, .66, 0, 1.25, kind=7, p0=1), axes=1)
         if "handrail" in n: return fl.mat((.75, .52, .02), 0, .5)
         if "OMS" in n and "back" in n or "RCS" in n: return fl.mat((.05, .05, .055), 0, .6)
         return fl.mat(tuple(np.clip(c**2.2*1.5, .02, .85)), 0, .6)
@@ -226,7 +246,9 @@ def discovery():
         if "_7" in n or "_8" in n: a, b = int(.137*w), int(.176*w); im[int(.42*h):int(.66*h), a:b] = im[int(.42*h):int(.66*h), int(.41*w):int(.41*w)+b-a]
         if n.endswith("s"): a, b = int(.172*w), int(.408*w); im[int(.36*h):int(.70*h), a:b] = im[int(.36*h):int(.70*h), a:b][:, ::-1]
         if n.endswith("_3"): m = np.zeros((h, w), np.uint8); cv2.ellipse(m, (int(.107*w), int(.258*h)), (int(.058*w), int(.050*h)), 0, 0, 360, 255, -1); im = cv2.inpaint(np.ascontiguousarray(im), m, 6, cv2.INPAINT_TELEA)
-        return im
+        if n.endswith("_11"):      # marks near the foot of the rudder
+            x0, x1, y0, y1 = (int(q*w/640) for q in (326, 388, 74, 157)); a = np.ascontiguousarray(im[y0:y1, x0:x1]); g = a.mean(2); m = cv2.dilate((g < np.median(g)-7).astype(np.uint8), np.ones((3, 3), np.uint8), iterations=2); im = np.array(im); im[y0:y1, x0:x1] = cv2.inpaint(a, m, 4, cv2.INPAINT_TELEA)
+        return cleaned(im)
     def cull(p):
         q = p["v"][p["f"]]
         if p["mat"].startswith("OMS pod"): return q[..., 0].max(1) < -300
@@ -236,17 +258,20 @@ def discovery():
     def split(p):
         if not p["mat"].startswith("side"): return [p]
         y = p["v"][p["f"]][..., 1].mean(1); return [dict(p, f=p["f"][y < 0], sfx="s"), dict(p, f=p["f"][y >= 0], sfx="p")]
-    _C2["disc"] = from_pkl("shuttle_d", m, scale=.0254, texfix=fix, cull=cull, split=split); return _C2["disc"]
+    _C2["disc"] = from_pkl("shuttle_d", m, scale=.0254, texfix=fix, cull=cull, split=split, smooth=lambda p: 2 if p["mat"].startswith(("OMS pod", "nose")) else 0); return _C2["disc"]
 def stack():
     """Shuttle at lift-off: orbiter, tank and boosters (metres; -z is up the stack)."""
     if "stack" in _C2: return _C2["stack"]
     def m(p):
-        n = p["mat"]; v = p["v"]; x = np.abs(v[:, 0]).mean()
-        if n == "shuttlesrbsande6": return fl.mat((.42, .165, .055), 0, .85, .05, 1.1)
-        if n.startswith("shuttlesrbsande"): return fl.mat((.80, .80, .79), 0, .6, .02, .7)
-        if n in ("blinn6SG", "initialShadingGr", "boosters_initial", "blinn4SG"): return fl.mat((.10, .10, .11), .5, .45)
-        return fl.mat((.78, .78, .77), 0, .6, .02, 3.0, kind=5, col2=(.022, .022, .026), p0=-1.0)
-    _C2["stack"] = from_pkl("shuttle_a", m, scale=56.1/41.9); return _C2["stack"]
+        n = p["mat"]; v = p["v"]; lo, hi = v.min(0), v.max(0); front = hi[2] < 5
+        if n == "shuttlesrbsande6": return fl.mat((.44, .175, .060), 0, .88, 0, 1., kind=7, p0=2, col2=(0, -4.42, 0))
+        if n.startswith("shuttlesrbsande"): return fl.mat((.80, .80, .79), 0, .55, 0, 1., kind=7, p0=3, col2=(2.0, 8.2, 0))
+        if n == "anisotropic1SG" or (n == "blinn1SG" and len(p["f"]) < 100): return fl.mat((.006, .008, .011), 0, .10)                                                              # windows
+        if n in ("lambert5SG", "blinn3SG") and front: return fl.mat((.030, .030, .033), 0, .60)                                                                                    # black tiles around them
+        if n == "blinn1SG": return fl.mat((.085, .085, .090), 0, .50)                                                                                                            # carbon nose cap
+        if n in ("blinn6SG", "initialShadingGr", "boosters_initial", "blinn4SG", "lambert9SG"): return fl.mat((.10, .10, .11), .5, .45)
+        return dict(fl.mat((.80, .80, .785), 0, .66, 0, 1.25, kind=7, p0=1, col2=(.024, .024, .027)), axes=2)
+    _C2["stack"] = from_pkl("shuttle_a", m, scale=56.1/41.9, drop=lambda p: p["mat"] in ("lambert7SG", "lambert8SG"), smooth=lambda p: 2 if p["mat"].startswith("shuttlesrbsande") else 0); return _C2["stack"]
 def ariane():
     """Ariane 5 ECA (metres; +z up, base of the boosters at 0): built from published dimensions, 53 m tall, core and long fairing 5.4 m wide."""
     if "ariane" in _C2: return _C2["ariane"]
