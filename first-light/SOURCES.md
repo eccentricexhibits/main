@@ -56,5 +56,6 @@ Needs Linux, a processor with AVX-512, Python 3 with numpy, scipy, opencv, sound
 3. `audio/score.py`, `audio/mixer.py` and `audio/sound.py` make the music and the mixes. `audio/subtitles.py` writes the subtitles.
 4. `film/film.py farm wide` (or `imax`, `dome`) renders the picture in ten-second pieces, one worker per processor core (about 3 GB of memory each; `farm wide 2` starts two). It carries on where it stopped. `film/film.py join wide` puts the pieces together.
 5. `deliver.py wide` adds sound, subtitles and chapters.
+6. For the web page: `web/split.py` cuts a finished film into short pieces, `web/page.py stills build` makes the page around them (from `web/template.html`, the show notes and the subtitles) in `work/web/site/`.
 
 To check a change quickly: `film/film.py frame wide 60 test.png .25` renders one frame, and `tools/preview.py` a small version of the whole film.

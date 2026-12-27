@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>First Light</title>
+<meta name="claude:search" content="A ten-minute film about the Hubble and James Webb space telescopes, to watch in the browser. Play it, jump between chapters, turn on subtitles and read where every picture and fact comes from. A dark cinema page with stills from the film. Also: planetarium show, fulldome film, IMAX space documentary.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Jost:wght@300;400;500&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#080a0e;--ink:#f3eee5;--mute:#bbb5aa;--line:#2c2e35;--ember:#66301b;--glow:#ffb898}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 17px/1.55 Jost,"Century Gothic",Futura,"Trebuchet MS",sans-serif;overflow-x:clip}
+h1,h2{font-family:"Cormorant Garamond",Georgia,"Times New Roman",serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(34px,6vw,52px)}h2{font-size:clamp(32px,5vw,44px);margin-bottom:.45em}
+p{margin:0 0 1em;max-width:68ch}a{color:inherit;text-underline-offset:3px;text-decoration-color:var(--glow)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--glow);outline-offset:3px}
+[hidden]{display:none!important}
+
+#stage{position:relative;background:#000;width:100%;height:min(56.25vw,84vh);overflow:hidden}
+#stage[data-film=imax]{height:min(69.92vw,88vh)}#stage[data-film=dome]{height:min(72vw,86vh)}
+#stage:fullscreen{height:100vh}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block}
+#stage canvas{touch-action:none;cursor:grab}#stage canvas:active{cursor:grabbing}
+#cover{position:absolute;inset:0;width:100%;height:100%;padding:0;border:0;background:#000;display:grid;place-items:end center;padding-bottom:min(3.4vw,4vh)}
+#cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#cover svg{position:relative;width:clamp(56px,9vw,112px);height:auto;transition:transform .25s}
+#cover:hover svg{transform:scale(1.06)}
+#note{position:absolute;inset-inline:0;bottom:0;margin:0;max-width:none;padding:10px 16px;background:rgb(0 0 0/.72);font-size:15px;text-align:center}
+#cap{position:absolute;inset-inline:0;bottom:84px;margin:auto;max-width:44ch;padding:0 16px;text-align:center;font-size:clamp(17px,2.4vw,26px);line-height:1.3;text-shadow:0 1px 8px #000,0 0 2px #000;pointer-events:none}
+#bar{position:absolute;inset-inline:0;bottom:0;display:flex;align-items:center;gap:8px;padding:28px 14px 10px;background:linear-gradient(transparent,rgb(0 0 0/.82))}
+#bar button{width:44px;height:44px;border:0;background:none;display:grid;place-items:center}#bar svg{width:24px;height:24px;fill:currentColor}
+#bar input{flex:1;height:44px;accent-color:var(--glow);background:none}#bar output{font-size:15px;font-variant-numeric:tabular-nums}
+#hint{position:absolute;top:16px;inset-inline:0;margin:auto;text-align:center;max-width:none;font-size:16px;text-shadow:0 0 8px #000;pointer-events:none;transition:opacity .8s}
+
+.wrap{max-width:1240px;margin:auto;padding-inline:clamp(16px,4vw,40px)}
+#head{display:flex;flex-wrap:wrap;align-items:end;gap:18px 32px;padding-block:26px 20px}
+#head div:first-child{flex:1 1 320px}#head p{margin:.35em 0 0;color:var(--mute);line-height:1.4}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick button{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 16px;border:1px solid #6d6a66;border-radius:3px;background:none}
+.pick button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#111}
+.pick svg{height:18px;width:auto;fill:none;stroke:currentColor;stroke-width:1.6}
+
+#strip{display:flex;overflow-x:auto;scroll-snap-type:x proximity;background:#000;scrollbar-color:#6d6a66 #000}
+#strip button{flex:none;width:clamp(168px,21vw,236px);padding:0;border:0;background:none;text-align:start;scroll-snap-align:start;position:relative}
+#strip img{display:block;width:100%;height:auto;aspect-ratio:16/9;opacity:.72;transition:opacity .2s}
+#strip button:hover img,#strip [aria-current=true] img{opacity:1}
+#strip span{display:block;padding:9px 12px 14px;line-height:1.3;font-size:16px}
+#strip small{display:block;color:var(--mute);font-size:14px;font-variant-numeric:tabular-nums}
+#strip [aria-current=true]::after{content:"";position:absolute;inset:0 0 auto;height:4px;background:var(--glow)}
+
+section{padding-block:clamp(48px,8vw,88px)}
+.ember{background:var(--ember)}.ember p,.ember li{color:#fbe9dd}
+.three{display:grid;grid-template-columns:minmax(0,1.78fr) minmax(0,1.43fr) minmax(0,1fr);gap:clamp(12px,2.4vw,28px);align-items:end;margin-block:28px 0}
+.three img{display:block;width:100%}.three figure{margin:0}.three figcaption{padding-top:12px;font-size:16px;line-height:1.45;color:var(--mute)}.three b{display:block;color:var(--ink);font-weight:500;font-size:19px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,72px)}
+ul{list-style:none;margin:0;padding:0}
+.cue li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 18px;padding-block:14px;border-top:1px solid rgb(255 255 255/.24)}
+.cue b{font-weight:500}.cue+p{margin:0;padding-top:14px;border-top:1px solid rgb(255 255 255/.24)}
+.at{align-self:start;min-width:64px;min-height:44px;padding:4px 10px;border:1px solid currentColor;border-radius:3px;background:none;font-variant-numeric:tabular-nums;color:var(--glow)}
+.at:hover{background:var(--glow);color:#1a0d07}
+table{border-collapse:collapse;width:100%;font-size:16px;line-height:1.45}
+th,td{text-align:start;vertical-align:top;padding:14px 18px 14px 0;border-top:1px solid var(--line)}th{font-weight:500;color:var(--mute);border:0;padding-block:0 10px}
+td:nth-child(2){font-weight:500;width:21%}td:nth-child(3){width:30%;color:var(--mute)}
+.facts li{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:4px 28px;padding-block:12px;border-top:1px solid var(--line);font-size:16px;line-height:1.45}
+.facts span+span{color:var(--mute)}
+.credits li{padding-block:7px;font-size:16px;color:var(--mute);max-width:88ch}.credits b{color:var(--ink);font-weight:500}
+@media(max-width:760px){.three,.two{grid-template-columns:minmax(0,1fr)}.three figure:nth-child(2){width:86%}.three figure:nth-child(3){width:66%}
+.facts li{grid-template-columns:minmax(0,1fr)}
+thead{display:none}tr{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 16px;padding-block:16px;border-top:1px solid var(--line)}td{border:0;padding:0;width:auto!important}td:nth-child(1){grid-row:span 3}td:nth-child(n+3){grid-column:2}td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+<main>
+<div id="stage" data-film="wide">
+  <video id="film" playsinline preload="none" aria-label="First Light, the film"></video>
+  <canvas id="dome" hidden tabindex="0" aria-label="The planetarium version. Drag, or use the arrow keys, to look around the dome."></canvas>
+  <p id="cap" hidden></p>
+  <p id="hint" hidden>Drag to look around the dome</p>
+  <div id="bar" hidden>
+    <button id="pp" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+    <input id="seek" type="range" min="0" max="600" step="0.1" value="0" aria-label="Position in the film">
+    <output id="clock">0:00</output>
+    <button id="mute" aria-label="Sound off"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3zM15 8.5a5 5 0 0 1 0 7M17.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="1.6"/></svg></button>
+    <button id="full" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z"/></svg></button>
+  </div>
+  <button id="cover" aria-label="Play the film"><img src="img/poster.jpg" alt="Sunrise over the night side of the Earth, seen from orbit, with the film's title"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="56" fill="rgb(0 0 0/.42)" stroke="#fff" stroke-width="2.5"/><path d="M49 38v44l36-22z" fill="#fff"/></svg></button>
+  <p id="note" role="status" hidden></p>
+</div>
+
+<div class="wrap" id="head">
+  <div><h1>First Light</h1><p>A ten-minute film about the Hubble and James Webb space telescopes, made for planetariums, IMAX and 16:9 screens</p></div>
+  <div class="pick" id="screens" role="group" aria-label="Screen"></div>
+  <div class="pick"><button id="subs" aria-pressed="false">Subtitles</button></div>
+</div>
+<nav id="strip" aria-label="Chapters">%CHAPTERS%</nav>
+
+%SCREENS%
+
+<section class="ember"><div class="wrap two">
+  <div><h2>Music made from data</h2><ul class="cue">%MUSIC%</ul></div>
+  <div><h2>Voices from the archive</h2><ul class="cue">%VOICES%</ul><p>The narrator's voice is computer-generated.</p></div>
+</div></section>
+
+<section><div class="wrap"><h2>What is real, and what is artwork</h2>
+<p>The film is computer animation built on real data and real pictures. This list says what was rebuilt or imagined.</p>
+<table><thead><tr><th>Time</th><th>Scene</th><th>Built from</th><th>Liberties taken</th></tr></thead><tbody>%REAL%</tbody></table></div></section>
+
+<section style="padding-top:0"><div class="wrap"><h2>Where the facts come from</h2><ul class="facts">%FACTS%</ul></div></section>
+
+<section style="padding-top:0"><div class="wrap"><h2>Credits</h2><p>%CREDITLINE%</p><ul class="credits">%CREDITS%</ul></div></section>
+</main>
+<script>
+{
+const $ = s => document.querySelector(s), FILMS = /*FILMS*/{}, CUES = /*CUES*/[], STARTS = /*STARTS*/[];
+const stage = $('#stage'), video = $('#film'), cover = $('#cover'), note = $('#note'), bar = $('#bar'), cap = $('#cap'), canvas = $('#dome'), hint = $('#hint');
+const clock = t => Math.floor(t/60) + ':' + String(Math.floor(t%60)).padStart(2, '0');
+const say = t => { note.hidden = !t; note.textContent = t || ''; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const once = (o, e) => new Promise(r => o.addEventListener(e, r, {once: true}));
+
+/* The film lies next to this page in pieces of about ten seconds. This fetches them as they are needed and hands them to the player as one continuous film. */
+class Stream {
+  constructor(name) {
+    Object.assign(this, FILMS[name]); this.name = name; this.n = this.start.length; this.busy = false; this.off = false; this.ahead = 45; this.first = null;
+    this.fell = () => this.jump(); this.tick = () => this.pump();
+  }
+  end(k) { return k+1 < this.n ? this.start[k+1] : this.length; }
+  at(t) { let k = 0; while (k+1 < this.n && this.start[k+1] <= t+.02) k++; return k; }
+  has(k) { const a = this.start[k], b = this.end(k), r = video.buffered; for (let i = 0; i < r.length; i++) if (r.start(i) <= a+.2 && r.end(i) >= b-.2) return true; return false; }
+  async load(k, signal, show) {
+    for (let tries = 0; ; tries++) {
+      try {
+        const r = await fetch(this.folder + String(k).padStart(3, '0') + '.mp4', {signal}); if (!r.ok) throw Error('HTTP ' + r.status);
+        if (!r.body || !show) return await r.arrayBuffer();
+        const out = new Uint8Array(this.size[k]), read = r.body.getReader(); let at = 0;
+        for (;;) { const {done, value} = await read.read(); if (done) break; if (at + value.length > out.length) throw Error('unexpected size'); out.set(value, at); at += value.length; show(at/out.length); }
+        return out.buffer.slice(0, at);
+      } catch (e) { if (e.name === 'AbortError' || tries > 3) throw e; await wait(600*2**tries); }
+    }
+  }
+  warm() { this.first ??= this.load(0).catch(() => null); }
+  async open(t) {
+    const MS = self.MediaSource || self.ManagedMediaSource; if (!MS || !MS.isTypeSupported(this.mime)) throw Error('unsupported');
+    this.ms = new MS(); if (!self.MediaSource) video.disableRemotePlayback = true;
+    this.url = URL.createObjectURL(this.ms); const ready = once(this.ms, 'sourceopen'); video.src = this.url; await ready; URL.revokeObjectURL(this.url);
+    this.sb = this.ms.addSourceBuffer(this.mime); this.ms.duration = this.length; if (t) video.currentTime = t;
+    video.addEventListener('seeking', this.fell); video.addEventListener('timeupdate', this.tick); this.pump();
+  }
+  close() { this.off = true; this.stop?.abort(); video.removeEventListener('seeking', this.fell); video.removeEventListener('timeupdate', this.tick); }
+  jump() { if (this.now !== undefined && !(this.end(this.now) > video.currentTime && this.start[this.now] < video.currentTime + this.ahead)) this.stop?.abort(); this.pump(); }
+  done() { return this.sb.updating ? once(this.sb, 'updateend') : null; }
+  async cut(all) {                                   /* forget what has been played */
+    const t = video.currentTime, r = video.buffered; if (!r.length || this.ms.readyState !== 'open') return;
+    if (r.start(0) < t - (all ? 12 : 60)) { await this.done(); this.sb.remove(0, Math.max(t - (all ? 8 : 30), .1)); await this.done(); }
+    if (all && r.length && r.end(r.length-1) > t + 40) { await this.done(); this.sb.remove(t + 40, Infinity); await this.done(); }
+  }
+  async add(data) {
+    for (let i = 0; i < 40 && !this.off; i++) {
+      await this.done(); let failed = false; const bad = () => failed = true; this.sb.addEventListener('error', bad);
+      try { this.sb.appendBuffer(data); await once(this.sb, 'updateend'); if (failed) throw Error('decode'); return; }
+      catch (e) { if (e.name !== 'QuotaExceededError') throw e; await this.cut(true); await wait(500); }
+      finally { this.sb.removeEventListener('error', bad); }
+    }
+  }
+  async pump() {
+    if (this.busy) { this.again = true; return; }
+    this.busy = true;
+    try {
+      while (!this.off && this.sb) {
+        const t = video.currentTime; let k = this.at(t); while (k < this.n && this.has(k)) k++;
+        if (k >= this.n) { if (this.ms.readyState === 'open') { await this.done(); this.ms.endOfStream(); } break; }
+        if (this.start[k] > t + this.ahead) break;
+        const urgent = this.start[k] < t + 1; this.now = k; this.stop = new AbortController(); let data;
+        try { data = k === 0 && this.first ? await this.first : null; this.first = null; data ??= await this.load(k, this.stop.signal, urgent ? q => { if (video.readyState < 3) say('Loading ' + Math.round(q*100) + ' %'); } : null); }
+        catch (e) { if (e.name === 'AbortError') continue; throw e; }
+        finally { this.now = undefined; }
+        if (this.off) return;
+        await this.add(data); await this.cut(false);
+      }
+    } catch (e) { if (!this.off) { console.error(e); say('The film stopped loading. Check the connection, then press a chapter to go on.'); } }
+    finally { this.busy = false; if (this.again && !this.off) { this.again = false; this.pump(); } }
+  }
+}
+
+/* The planetarium version, seen from a seat under the dome. */
+const dome = {yaw: 0, pitch: .66, zoom: .88, on: false, fresh: true,
+  start() {
+    if (!this.gl) {
+      const g = this.gl = canvas.getContext('webgl', {antialias: false, alpha: false}); if (!g) throw Error('no 3D graphics');
+      const make = (type, src) => { const s = g.createShader(type); g.shaderSource(s, src); g.compileShader(s); if (!g.getShaderParameter(s, g.COMPILE_STATUS)) throw Error(g.getShaderInfoLog(s)); return s; };
+      const p = g.createProgram(); g.attachShader(p, make(g.VERTEX_SHADER, 'attribute vec2 a;void main(){gl_Position=vec4(a,0.,1.);}'));
+      g.attachShader(p, make(g.FRAGMENT_SHADER, `precision highp float;uniform sampler2D t;uniform vec2 res;uniform vec3 v;
+      vec3 look(vec2 h,float el){float r=.4985*(1.5707963-el)/1.5707963;return texture2D(t,.5+r*h).rgb;}
+      void main(){vec2 p=(2.*gl_FragCoord.xy-res)/min(res.y,res.x*.8);vec3 d=normalize(vec3(p*v.z,1.));
+      float c=cos(v.y),s=sin(v.y);d=vec3(d.x,d.y*c+d.z*s,d.z*c-d.y*s);c=cos(v.x);s=sin(v.x);d=vec3(d.x*c+d.z*s,d.y,d.z*c-d.x*s);
+      float el=asin(clamp(d.y,-1.,1.));vec2 h=normalize(d.xz+vec2(0.,1e-6));
+      vec3 up=look(h,max(el,0.)),low=(look(h,.12)+look(h,.35)+look(h,.6))*.02*exp(el*2.5);
+      gl_FragColor=vec4(mix(low,up,smoothstep(-.003,.003,el)),1.);}`)); g.linkProgram(p); g.useProgram(p);
+      g.bindBuffer(g.ARRAY_BUFFER, g.createBuffer()); g.bufferData(g.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), g.STATIC_DRAW); const a = g.getAttribLocation(p, 'a'); g.enableVertexAttribArray(a); g.vertexAttribPointer(a, 2, g.FLOAT, false, 0, 0);
+      g.bindTexture(g.TEXTURE_2D, g.createTexture()); for (const [k, x] of [[g.TEXTURE_WRAP_S, g.CLAMP_TO_EDGE], [g.TEXTURE_WRAP_T, g.CLAMP_TO_EDGE], [g.TEXTURE_MIN_FILTER, g.LINEAR], [g.TEXTURE_MAG_FILTER, g.LINEAR]]) g.texParameteri(g.TEXTURE_2D, k, x);
+      this.res = g.getUniformLocation(p, 'res'); this.view = g.getUniformLocation(p, 'v');
+    }
+    if (!this.on) { this.on = true; requestAnimationFrame(() => this.draw()); }
+  },
+  draw() {
+    if (!this.on) return; const g = this.gl, q = Math.min(devicePixelRatio || 1, 2), w = Math.round(canvas.clientWidth*q), h = Math.round(canvas.clientHeight*q);
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    if (video.readyState >= 2 && !video.seeking) g.texImage2D(g.TEXTURE_2D, 0, g.RGB, g.RGB, g.UNSIGNED_BYTE, video);
+    g.viewport(0, 0, w, h); g.uniform2f(this.res, w, h); g.uniform3f(this.view, this.yaw, this.pitch, this.zoom); g.drawArrays(g.TRIANGLES, 0, 3); requestAnimationFrame(() => this.draw());
+  },
+  turn(x, y) { this.yaw -= x; this.pitch = Math.min(1.56, Math.max(.05, this.pitch + y)); hint.style.opacity = 0; }
+};
+
+let film = null, chosen = 'wide', begun = false;
+const track = video.addTextTrack('subtitles', 'English', 'en'); for (const [a, b, s] of CUES) track.addCue(new VTTCue(a, b, s)); track.mode = 'hidden';
+const words = () => { const on = $('#subs').getAttribute('aria-pressed') === 'true', d = chosen === 'dome'; track.mode = on && !d ? 'showing' : 'hidden'; cap.hidden = !(on && d); cap.textContent = [...(track.activeCues || [])].map(c => c.text).join('\n'); };
+track.addEventListener('cuechange', words);
+
+async function play(name, t) {
+  try {
+    if (!film || film.name !== name) {
+      film?.close(); chosen = name; stage.dataset.film = name; const d = name === 'dome'; canvas.hidden = !d; bar.hidden = !d; hint.hidden = !d; video.controls = !d; video.style.opacity = d ? 0 : 1; if (d) dome.start(); else dome.on = false;
+      for (const b of document.querySelectorAll('#screens button')) b.setAttribute('aria-pressed', b.dataset.film === name);
+      if (!begun || !film) say('Loading'); film = warm.name === name && !warm.off ? warm : new Stream(name); const go = film.open(t); video.play().catch(() => {}); await go; words();
+    } else if (t !== undefined) video.currentTime = t;
+    cover.hidden = true; begun = true; await video.play();
+  } catch (e) { if (e.name === 'AbortError' || e.name === 'NotAllowedError') return; console.error(e); say(e.message === 'unsupported' ? 'This browser cannot play the film. A current Chrome, Edge, Firefox or Safari can.' : 'The film could not start: ' + e.message); }
+}
+const go = t => { play(chosen, t); stage.scrollIntoView({behavior: 'smooth', block: 'nearest'}); };
+const warm = new Stream('wide'); (self.requestIdleCallback || setTimeout)(() => warm.warm());
+
+cover.onclick = () => play(chosen);
+document.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) go(+b.dataset.t); });
+$('#subs').onclick = e => { const b = e.currentTarget; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); words(); };
+video.addEventListener('playing', () => say('')); video.addEventListener('waiting', () => { if (begun) say('Loading'); }); video.addEventListener('canplay', () => say(''));
+
+const icon = {wide: '<svg viewBox="0 0 32 18"><path d="M1 1h30v16H1z"/></svg>', imax: '<svg viewBox="0 0 26 18"><path d="M1 1h24v16H1z"/></svg>', dome: '<svg viewBox="0 0 18 18"><circle cx="9" cy="9" r="8"/></svg>'}, label = {wide: '16:9', imax: 'IMAX', dome: 'Planetarium'};
+const names = Object.keys(FILMS); $('#screens').hidden = names.length < 2;
+$('#screens').innerHTML = names.map(n => `<button data-film="${n}" aria-pressed="${n === 'wide'}">${icon[n]}${label[n]}</button>`).join('');
+$('#screens').onclick = e => { const b = e.target.closest('button'); if (b) play(b.dataset.film, begun ? video.currentTime : 0); };
+for (const b of document.querySelectorAll('[data-watch]')) { b.hidden = !FILMS[b.dataset.watch]; b.onclick = () => { play(b.dataset.watch, begun ? video.currentTime : 0); stage.scrollIntoView({behavior: 'smooth', block: 'nearest'}); }; }
+
+const strip = [...document.querySelectorAll('#strip button')]; let shown = -1;
+video.addEventListener('timeupdate', () => {
+  const t = video.currentTime; let k = 0; while (k+1 < STARTS.length && STARTS[k+1] <= t+.05) k++;
+  if (k !== shown) { shown = k; strip.forEach((b, i) => b.setAttribute('aria-current', i === k)); const s = $('#strip'); s.scrollTo({left: strip[k].offsetLeft - s.offsetLeft - 12, behavior: 'smooth'}); }
+  if (!seeking) $('#seek').value = t; $('#clock').textContent = clock(t);
+});
+
+let seeking = false; const seek = $('#seek'), pp = $('#pp'), mute = $('#mute'), full = $('#full');
+seek.oninput = () => { seeking = true; $('#clock').textContent = clock(+seek.value); }; seek.onchange = () => { seeking = false; video.currentTime = +seek.value; };
+const toggle = () => video.paused ? video.play() : video.pause(); pp.onclick = toggle;
+const face = () => { pp.setAttribute('aria-label', video.paused ? 'Play' : 'Pause'); pp.querySelector('path').setAttribute('d', video.paused ? 'M7 4v16l13-8z' : 'M6 4h4v16H6zM14 4h4v16h-4z'); }; video.addEventListener('play', face); video.addEventListener('pause', face);
+mute.onclick = () => { video.muted = !video.muted; mute.setAttribute('aria-label', video.muted ? 'Sound on' : 'Sound off'); mute.style.opacity = video.muted ? .45 : 1; };
+full.hidden = !stage.requestFullscreen; full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).catch(() => {});
+
+const held = new Map(); let moved = 0;
+canvas.onpointerdown = e => { canvas.setPointerCapture(e.pointerId); held.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; };
+canvas.onpointermove = e => {
+  const o = held.get(e.pointerId); if (!o) return; const n = [e.clientX, e.clientY], k = 2*dome.zoom/canvas.clientHeight;
+  if (held.size === 2) { const q = [...held].find(([i]) => i !== e.pointerId)[1], far = p => Math.hypot(p[0]-q[0], p[1]-q[1]); dome.zoom = Math.min(1.5, Math.max(.3, dome.zoom*far(o)/Math.max(far(n), 1))); }
+  else dome.turn((n[0]-o[0])*k/Math.max(Math.cos(dome.pitch), .35), (n[1]-o[1])*k);
+  moved += Math.hypot(n[0]-o[0], n[1]-o[1]); held.set(e.pointerId, n);
+};
+canvas.onpointerup = canvas.onpointercancel = e => { held.delete(e.pointerId); if (e.type === 'pointerup' && moved < 6) toggle(); };
+canvas.addEventListener('wheel', e => { e.preventDefault(); dome.zoom = Math.min(1.5, Math.max(.3, dome.zoom*Math.exp(e.deltaY*.001))); }, {passive: false});
+canvas.onkeydown = e => { const s = .09, m = {ArrowLeft: [s, 0], ArrowRight: [-s, 0], ArrowUp: [0, s], ArrowDown: [0, -s]}[e.key]; if (m) { e.preventDefault(); dome.turn(...m); } else if (e.key === ' ') { e.preventDefault(); toggle(); } };
+}
+</script>
+</body>
+</html>
