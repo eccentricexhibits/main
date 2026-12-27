@@ -55,7 +55,7 @@ Needs Linux, a processor with AVX-512, Python 3 with numpy, scipy, opencv, sound
 2. `tools/sky.py` and the `film/prep_*.py` scripts turn the raw material into textures. For the nebulae the order matters: `film/prep_nebulae.py cliffs cliffs_sky pillars beyond_webb`, then `film/prep_webb.py carina`, then `film/prep_nebulae.py depths`.
 3. `audio/score.py`, `audio/mixer.py` and `audio/sound.py` make the music and the mixes. `audio/subtitles.py` writes the subtitles.
 4. `film/film.py farm wide` (or `imax`, `dome`) renders the picture in ten-second pieces, one worker per processor core (about 3 GB of memory each; `farm wide 2` starts two). It carries on where it stopped. `film/film.py join wide` puts the pieces together.
-5. `deliver.py wide` adds sound, subtitles and chapters. Then run `tools/jumps.py` on the result: it finds faults that last a single frame, which no contact sheet shows.
+5. `deliver.py wide` adds sound, subtitles and chapters. Then check every frame of the result, which no contact sheet can do: `tools/jumps.py` finds flashes that fill the picture, `tools/spark.py` small things that show for a single frame, and `tools/strobe.py` shapes that change at random from one picture to the next.
 6. For the web page: `web/split.py` cuts a finished film into short pieces, `web/page.py stills build` makes the page around them (from `web/template.html`, the show notes and the subtitles) in `work/web/site/`.
 
 To check a change quickly: `film/film.py frame wide 60 test.png .25` renders one frame, and `tools/preview.py` a small version of the whole film.
