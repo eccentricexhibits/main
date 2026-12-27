@@ -9,7 +9,7 @@ struct Earth {
   float glint, cloudk, mie, hazek;
   float moon[3]; float moonI;
   int steps, has_night, has_cloud, has_region;
-  float cloud_rot, bump; float pad1[2];
+  float cloud_rot, bump; float veil, pad1;
   float r2[4];   // lon0, lat0, lon1, lat1 of a second, wider region (has_region == 3; its texture travels in the night slot)
 };
 #define RG 6371.f
@@ -45,13 +45,13 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
       float near = b - sqrt(max(disc, 0.f)); 
       // antialiased solid edge
       float edge = sat((RG - sqrt(max(dd,0.f))) / max(pix*b, 1e-3f) + 0.5f);
-      bool hit = edge > 0.f && near > 0;
+      bool hit = edge > 0.f && near > 0; float mu0 = 0;
       cif (hit) {
         t1 = select(disc > 0, near, b);
         float3 P = d*t1 - (float3)C; float3 N = norm3(P);
         float3 q = mk3(E->M[0]*N.x+E->M[1]*N.y+E->M[2]*N.z, E->M[3]*N.x+E->M[4]*N.y+E->M[5]*N.z, E->M[6]*N.x+E->M[7]*N.y+E->M[8]*N.z);
         float lon = satan2(q.y, q.x), lat = asin(clamp(q.z,-1.f,1.f));
-        float mu = max(-dot3(N,d), 0.02f); float foot = pix*t1/RG;             // radians on the ground
+        float mu = max(-dot3(N,d), 0.02f); mu0 = mu; float foot = pix*t1/RG;             // radians on the ground
         float aniso = foot/sqrt(mu);                                       // compromise between blur and shimmer
         float rin = 0; RGBA s = {0,0,0,0};
         if (E->has_region == 1 || E->has_region == 3) {
@@ -111,11 +111,13 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
       // night airglow: thin emitting shells (green 557.7 nm at 96 km, faint red-orange below 90 km)
       float ag = 0, ao = 0;
       if (E->airglow > 0) {
-        float rs1 = RG+97.f, rs0 = RG+90.f; float p = sqrt(max(dd,0.f));
-        float s1 = sqrt(max(rs1*rs1-dd,0.f)), s0 = sqrt(max(rs0*rs0-dd,0.f)); float path = (s1 - s0)*select(hit,1.f,2.f);
-        float3 PT = d*b - (float3)C; float nt = sstep(0.03f,-0.20f, dot3(PT,(float3)S)/max(p,1.f)); ag = path*E->airglow*nt*1e-3f;
-        float rq1 = RG+90.f, rq0 = RG+84.f; float s3 = sqrt(max(rq1*rq1-dd,0.f)), s2 = sqrt(max(rq0*rq0-dd,0.f)); ao = (s3-s2)*select(hit,1.f,2.f)*E->airglow*nt*0.35e-3f;
+        float p = sqrt(max(dd,0.f)); float3 PT = d*b - (float3)C; float nt = sstep(0.03f,-0.20f, dot3(PT,(float3)S)/max(p,1.f)); float two = select(hit,1.f,2.f);
+        #define SHELL(h1,h0) ((sqrt(max((RG+h1)*(RG+h1)-dd,0.f)) - sqrt(max((RG+h0)*(RG+h0)-dd,0.f)))*two)
+        float path = 0.30f*SHELL(88.f,82.f) + 0.75f*SHELL(94.f,88.f) + 0.62f*SHELL(98.f,94.f) + 0.34f*SHELL(103.f,98.f) + 0.14f*SHELL(110.f,103.f);   // soft-edged layer
+        float q = path/520.f; ag = path*E->airglow*nt*1e-3f*(0.12f + 1.25f*q*sqrt(max(q,0.f)));      // seen edge-on it is a bright, thin line; looking down through it, almost nothing
+        ao = SHELL(88.f,80.f)*E->airglow*nt*0.10e-3f;
       }
+      if (E->veil > 0) { float k = select(hit, 1.f - (1.f - E->veil)*sstep(0.04f, 0.42f, mu0), 1.f); ir *= k; ig *= k; ib *= k; vr = pow(max(vr,1e-4f), k); vg = pow(max(vg,1e-4f), k); vb = pow(max(vb,1e-4f), k); }   // a clearer day: less haze between the camera and the ground
       float e = select(hit, edge, 0.f);
       float sr = bgr*(1-e) + cr*e*E->expo, sg = bgg*(1-e) + cg*e*E->expo, sb = bgb*(1-e) + cb*e*E->expo;
       R[o+x] = m*(sr*vr + ir*E->expo + ag*0.42f + ao*1.0f); G[o+x] = m*(sg*vg + ig*E->expo + ag*1.0f + ao*0.55f); B[o+x] = m*(sb*vb + ib*E->expo + ag*0.45f + ao*0.18f);

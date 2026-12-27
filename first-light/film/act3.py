@@ -16,7 +16,7 @@ def jupiter(fr, f, u, U=12.0):
     B = body(C, 1., M, sun, 1.30, .935, limb=.60, rotu=-.335+.030*k, flow=1, time=u*.0005, term=.06, haze=.05, hazew=.02, hazec=(.55, .62, .75), amb=(.0008, .0009, .0012)); fr.body(cam, B, fl.tex("jup9"))
     for a, d, s, c in ((-.98+.05*k, .55, .026, (1., .86, .52)), (1.22-.035*k, .28, .022, (.86, .82, .76))):
         P = C+(x*math.sin(a)*2.05-y*math.cos(a)*1.3+ax*.03*d); fr.body(cam, body(P, s, M, sun, 3.2, 1., amb=(.001, .001, .001)), solid("io" if s > .024 else "eu", c))
-    fr.bloom(.06); return dict(expo=1.)
+    label(fr, cam, look, up, "jup", "jup2", pulse(u, 1.6, 3.0, 7.6, 9.2), x={"wide": -19., "imax": -21., "dome": -50.}[f.name], y={"wide": -12.2, "imax": -18.2, "dome": -34.}[f.name], face=.5); fr.bloom(.06); return dict(expo=1.)
 def solid(n, c):
     n = "sol_"+n
     if n not in _T:
@@ -60,7 +60,7 @@ def deepfield(fr, f, u, U=40.0):
         G = gals(); n = len(G["D"]); rs = np.random.RandomState(12); t0 = 12.0+4.6*np.clip((G["mag"]-22)/8.5, 0, 1)+rs.rand(n)*1.6; rev = np.clip((u-t0)/2.2, 0, 1); rev = rev*rev*(3-2*rev); s = fl.smoother(17.5, 47., u); tr = 12.5*s; galaxy_field(fr, cam, FORNAX, up, tr, KF[f.name], 1.15, rev, tiles=1, boost=.8)
         ph = pulse(u, 9.6, 12.4, 14.5, 17.5)      # single photons, arriving one by one
         if ph > 0: rs = np.random.RandomState(int(u*10)); m = int(900*ph*fl.smooth(9.5, 14, u))+3; a = rs.rand(m)*2*math.pi; t = np.sqrt(rs.rand(m))*{"wide": .66, "imax": .85, "dome": 1.5}[f.name]; r = norm(np.cross(FORNAX, up)); v = np.cross(r, FORNAX); Q = np.cos(t)[:, None]*FORNAX+np.sin(t)[:, None]*(np.cos(a)[:, None]*r+np.sin(a)[:, None]*v); fr.points(cam, Q.astype(np.float32), (np.array([1., .92, .8])*.55*ph*(f.W/4096)**2*rs.rand(m)[:, None]).astype(np.float32), star_sigma(f))
-    fr.bloom(.07); return dict(expo=1.05)
+    label(fr, cam, FORNAX, up, "udf", "udf2", pulse(u, 22.6, 24.4, 29.6, 31.4), y=LOW[f.name]); fr.bloom(.07); return dict(expo=1.05)
 def cosmos(fr, f, u, U=11.0):
     """Galaxies carried apart by the expansion of space, faster and faster."""
     look = norm([.25, .78, .42]); up = rotm(look, (-6+5*u/U)*D2R)@norm(UP-(UP@look)*look); r = norm(np.cross(look, up)); up = np.cross(r, look); cam = rig(f, look, up, tilt={"dome": 48.}); s = .62*math.exp(.010*u+.0046*u*u); galaxy_field(fr, cam, look, up, 2.2, KF[f.name]*s*1.12, .62, tiles=1, near=.5)
@@ -70,7 +70,7 @@ def cosmos(fr, f, u, U=11.0):
 def hole(fr, f, u, U=12.0):
     """A supermassive black hole: gas glows as it spirals in, and the hole's gravity bends the light of the disc's far side up over the top."""
     k = fl.smoother(-4, U+4, u); look = norm([.72, .30, -.22]); up = norm(UP-(UP@look)*look); up = rotm(look, (17-6*k)*D2R)@up; r = np.cross(look, up); cam = rig(f, look, up, tilt={"dome": 50.}); D = {"wide": 25., "imax": 23., "dome": 15.5}[f.name]*(1.12-.32*k); inc = math.radians(9.5+3.5*k); C = look*D+up*{"wide": -.6, "imax": 0., "dome": 0.}[f.name]
-    n = norm(up*math.cos(inc)-look*math.sin(inc)); ax = norm(np.cross(n, look)); H = fl.Hole(); H.C[:] = C; H.n[:] = n; H.ax[:] = ax; H.ay[:] = np.cross(n, ax); H.r0, H.r1, H.time, H.dens = 2.6, 13.5, u*1.0+40, .92; H.gain[:] = (1., .95, .92); H.bright = 1.75; H.sky, H.floor, H.sat, H.dopp, H.steps = 2.6, .004, 1.1, .75, 130; b = fl.smooth(0, 1., u); fr.hole(cam, H, fl.tex("milkyway")); fr.bloom(.10); return dict(expo=1.0)
+    n = norm(up*math.cos(inc)-look*math.sin(inc)); ax = norm(np.cross(n, look)); H = fl.Hole(); H.C[:] = C; H.n[:] = n; H.ax[:] = ax; H.ay[:] = np.cross(n, ax); H.r0, H.r1, H.time, H.dens = 2.6, 13.5, u*1.0+40, .92; H.gain[:] = (1., .95, .92); H.bright = 1.75; H.sky, H.floor, H.sat, H.dopp, H.steps = 2.6, .004, 1.1, .75, 130; b = fl.smooth(0, 1., u); fr.hole(cam, H, fl.tex("milkyway")); label(fr, cam, look, up, "hol", "hol2", pulse(u, 2.0, 3.6, 7.6, 9.2), y=LOW[f.name]*1.03); fr.bloom(.10); return dict(expo=1.0)
 def stretch(fr, f, u, U=24.0):
     """Light crossing an expanding universe: each wave leaves blue and arrives red, then slips out of sight."""
     look = norm([-.55, .60, .20]); up = norm(UP-(UP@look)*look); r = np.cross(look, up); cam = rig(f, look, up, tilt={"dome": 46.}); k = u/U; dim = 1-.55*fl.smooth(15, 22, u); galaxy_field(fr, cam, look, up, 3.0+1.3*k, KF[f.name]*(1+.10*k), .26*dim, tiles=1, near=.8, red=.25+.55*fl.smooth(4, 18, u))
@@ -96,12 +96,14 @@ PIL_PATH = [(t, np.array(p)) for t, p in ((0., (.02, -.10, -.10)), (.33, (-.08, 
 def pil_path(u, U): return fl.spline(PIL_PATH, min(max(fl.smoother(0, 1, u/U)*.35+.65*u/U, 0), 1))
 def pillars_layer(fr, f, u, U, which, gain):
     look, up = pil_frame(); r = np.cross(look, up); k = u/U; tip = fl.lerp(9., 1., fl.smoother(0, U*.8, u))*D2R if not f.dome else 0; l2 = norm(look*math.cos(tip)+up*math.sin(tip)); cam = rig(f, l2, up, tilt={"dome": 46.}, roll=(-2+3*k)*D2R); p = pil_path(u, U); pos = r*p[0]+up*p[1]+look*p[2]
-    milkyway(fr, cam, 3.2, sat=1.1, floor=.004, tint=SKYTINT); stars(fr, cam, .9); N = pil(which)[f.name]; N.gas(fr, cam, pos, gain); N.suns(fr, cam, pos, 1., 1., **({} if which == "h" else dict())); fr.bloom(.07); return cam
-def pillars(fr, f, u, U=30.0): pillars_layer(fr, f, u, U, "h", 1.10); return dict(expo=1.)
+    milkyway(fr, cam, 3.2, sat=1.1, floor=.004, tint=SKYTINT); stars(fr, cam, .9); N = pil(which)[f.name]; N.gas(fr, cam, pos, gain); N.suns(fr, cam, pos, 1., 1.); fr.bloom(.07); return cam, l2, up
+def pillars(fr, f, u, U=30.0):
+    cam, l2, up = pillars_layer(fr, f, u, U, "h", 1.10); label(fr, cam, l2, up, "pil", "pil2", pulse(u, 17., 19., 25.5, 27.5), y=LOW[f.name]); return dict(expo=1.)
 def pillars_webb(fr, f, u, U=25.0):
     """The same towers, first in Hubble's visible light, then dissolving into Webb's infrared."""
     w = fl.smoother(4.5, 9.5, u); v = 6+u*.9
-    if w < 1: pillars_layer(fr, f, v, 30., "h", 1.10)
+    if w < 1: cam, l2, up = pillars_layer(fr, f, v, 30., "h", 1.10)
     if w > 0:
-        f2 = _T.setdefault("fr2_"+f.name+str(f.W), fl.Frame(f)); f2.clear(); pillars_layer(f2, f, v, 30., "w", 1.10); fr.add(f2, 1-w, w)
+        k = "fr2_"+f.name+str(f.W); f2 = _T[k] if k in _T else _T.setdefault(k, fl.Frame(f)); f2.clear(); cam, l2, up = pillars_layer(f2, f, v, 30., "w", 1.10); fr.add(f2, 1-w, w)
+    T = lab().on(cam); z = {"wide": .86, "imax": 1., "dome": 1.55}[f.name]; y = LOW[f.name]; a = pulse(u, 1.0, 2.4, 13.5, 15.5); T.show(fr, l2, up, "pil", 0, y, 2.5*z, a); T.show(fr, l2, up, "pil2", 0, y-2.35*z, 1.35*z, .82*a*(1-fl.smooth(.1, .5, w))); T.show(fr, l2, up, "pil3", 0, y-2.35*z, 1.35*z, .82*a*fl.smooth(.5, .9, w))
     return dict(expo=1.)

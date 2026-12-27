@@ -6,7 +6,7 @@ fp = C.POINTER(C.c_float)
 def P(a, t=C.c_float): return a.ctypes.data_as(C.POINTER(t))
 class Cam(C.Structure): _fields_ = [("W", C.c_int), ("H", C.c_int), ("proj", C.c_int), ("pad", C.c_int), ("cx", C.c_float), ("cy", C.c_float), ("f", C.c_float), ("rad", C.c_float), ("right", C.c_float*3), ("up", C.c_float*3), ("fwd", C.c_float*3)]
 class Tex(C.Structure): _fields_ = [("data", C.c_void_p), ("w", C.c_int), ("h", C.c_int), ("nlev", C.c_int), ("fmt", C.c_int), ("wrapx", C.c_int), ("pad", C.c_int), ("off", C.c_int*16), ("lw", C.c_int*16), ("lh", C.c_int*16)]
-class Earth(C.Structure): _fields_ = [("C", C.c_float*3), ("pad0", C.c_float), ("M", C.c_float*9), ("sun", C.c_float*3), ("sunI", C.c_float), ("expo", C.c_float), ("night", C.c_float), ("airglow", C.c_float), ("amb", C.c_float), ("lon0", C.c_float), ("lon1", C.c_float), ("lat0", C.c_float), ("lat1", C.c_float), ("glint", C.c_float), ("cloudk", C.c_float), ("mie", C.c_float), ("hazek", C.c_float), ("moon", C.c_float*3), ("moonI", C.c_float), ("steps", C.c_int), ("has_night", C.c_int), ("has_cloud", C.c_int), ("has_region", C.c_int), ("cloud_rot", C.c_float), ("bump", C.c_float), ("pad1", C.c_float*2), ("r2", C.c_float*4)]
+class Earth(C.Structure): _fields_ = [("C", C.c_float*3), ("pad0", C.c_float), ("M", C.c_float*9), ("sun", C.c_float*3), ("sunI", C.c_float), ("expo", C.c_float), ("night", C.c_float), ("airglow", C.c_float), ("amb", C.c_float), ("lon0", C.c_float), ("lon1", C.c_float), ("lat0", C.c_float), ("lat1", C.c_float), ("glint", C.c_float), ("cloudk", C.c_float), ("mie", C.c_float), ("hazek", C.c_float), ("moon", C.c_float*3), ("moonI", C.c_float), ("steps", C.c_int), ("has_night", C.c_int), ("has_cloud", C.c_int), ("has_region", C.c_int), ("cloud_rot", C.c_float), ("bump", C.c_float), ("veil", C.c_float), ("pad1", C.c_float), ("r2", C.c_float*4)]
 class Body(C.Structure): _fields_ = [("C", C.c_float*3), ("radius", C.c_float), ("flat", C.c_float), ("minn", C.c_float), ("limb", C.c_float), ("expo", C.c_float), ("M", C.c_float*9), ("sun", C.c_float*3), ("sunI", C.c_float), ("amb", C.c_float*3), ("bump", C.c_float), ("ring0", C.c_float), ("ring1", C.c_float), ("ringI", C.c_float), ("ringT", C.c_float), ("has_norm", C.c_int), ("has_ring", C.c_int), ("flow", C.c_int), ("pad", C.c_int), ("rotu", C.c_float), ("time", C.c_float), ("haze", C.c_float), ("hazew", C.c_float), ("hazec", C.c_float*3), ("term", C.c_float)]
 class Cloud(C.Structure): _fields_ = [("P", C.c_float*3), ("t", C.c_float), ("sun", C.c_float*3), ("sunI", C.c_float), ("z0", C.c_float), ("z1", C.c_float), ("cover", C.c_float), ("dens", C.c_float), ("glow", C.c_float*3), ("glowR", C.c_float), ("glowc", C.c_float*3), ("haze", C.c_float), ("skyz", C.c_float*3), ("scale", C.c_float), ("skyh", C.c_float*3), ("dscale", C.c_float), ("amb", C.c_float*3), ("erode", C.c_float), ("sea", C.c_float*3), ("steps", C.c_int), ("n", C.c_int), ("maxd", C.c_float), ("wscale", C.c_float), ("bright", C.c_float)]
 class Transit(C.Structure): _fields_ = [("C", C.c_float*3), ("as_", C.c_float), ("ax", C.c_float*3), ("ap", C.c_float), ("ay", C.c_float*3), ("t", C.c_float), ("P", C.c_float*3), ("H", C.c_float), ("col", C.c_float*3), ("I", C.c_float), ("tau", C.c_float*3), ("corona", C.c_float), ("scat", C.c_float*3), ("gran", C.c_float), ("night", C.c_float*3), ("spots", C.c_float), ("dim", C.c_float), ("fwdw", C.c_float), ("pad", C.c_float*2)]
@@ -46,7 +46,7 @@ class Fmt:
     @property
     def imax(s): return s.name == "imax"
 FORMATS = {
-    "wide": Fmt("wide", 3840, 2160, 0, hfov=62.0, fps=30),                 # 16:9 flat screens
+    "wide": Fmt("wide", 3840, 2160, 0, hfov=62.0, fps=24),                 # 16:9 flat screens
     "imax": Fmt("imax", 4096, 2864, 0, hfov=76.0, fps=24, low=0.045),      # 1.43:1, wider lens, action sits slightly below centre
     "dome": Fmt("dome", 4096, 4096, 1, fps=30, tilt=34.0),                 # 180-degree fisheye; subject ~34 deg above the spring line
 }
@@ -84,7 +84,7 @@ def make_tex(name, img, fmt=0, wrap=False, force=False):
         if fmt == 1: return rgb9e5(a)
         q = np.round(np.clip(a, 0, 1)*65535).astype(np.uint32); return q[..., 0] | (q[..., 1] << 16)
     cur = img; hi = None
-    with open(p, "wb") as fo:
+    with open(f"{p}.{os.getpid()}", "wb") as fo:
         while True:
             pack(cur).astype(np.uint32).tofile(fo); levs.append(cur.shape[1::-1])
             if min(cur.shape[:2]) <= 4 or len(levs) >= 14: break
@@ -93,7 +93,8 @@ def make_tex(name, img, fmt=0, wrap=False, force=False):
                 if hi is None: hi = np.dstack([lin[cur[..., :3]]] + ([cur[..., 3].astype(np.uint16)*257] if cur.shape[-1] == 4 else []))
                 hi = cv2.resize(hi, (nw, nh), interpolation=cv2.INTER_AREA); c3 = srgb[hi[..., :3]]; cur = np.dstack([c3, (hi[..., 3]//257).astype(np.uint8)]) if hi.shape[-1] == 4 else c3
             else: cur = cv2.resize(cur, (nw, nh), interpolation=cv2.INTER_AREA)
-    json.dump(dict(fmt=fmt, wrap=bool(wrap), levs=[list(map(int, l)) for l in levs]), open(p+".json", "w"))
+    with open(f"{p}.json.{os.getpid()}", "w") as fo: json.dump(dict(fmt=fmt, wrap=bool(wrap), levs=[list(map(int, l)) for l in levs]), fo)
+    os.replace(f"{p}.{os.getpid()}", p); os.replace(f"{p}.json.{os.getpid()}", p+".json")
 _TC = {}
 def tex(name):
     if name in _TC: return _TC[name][0]

@@ -1,0 +1,119 @@
+"""FIRST LIGHT, the whole film as one timeline, and the renderer that writes it out in pieces that can be resumed.
+
+  film.py frame  <format> <seconds> out.png [scale]        one frame
+  film.py sheet  out.jpg <scale> <from> <to> <step> [fmt]  contact sheet of the timeline
+  film.py render <format> [worker] [workers] [from] [to]   write every missing segment (10 s each) to $FL_OUT/<format>/
+  film.py join   <format>                                  join the segments into one silent master
+"""
+import sys, os, time, subprocess, threading, queue
+sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "engine")]
+import numpy as np, fl
+import act1, act2, act3, act4, act5
+DUR = 600.0
+SEG = 10.0
+OUT = os.environ.get("FL_OUT", fl.SCR+"/out")
+# (scene, function, start, end, seconds of dissolve at its head, arguments, seconds into the scene at which it starts)
+SHOTS = [
+    ("ground",      act1.ground,      0.0,   22.4, 0.0, {}, 0.0),
+    ("moonrise",    act1.moonrise,    20.2,  31.6, 2.2, {}, 0.0),
+    ("andromeda",   act1.andromeda,   30.0,  51.4, 1.6, {}, 0.0),
+    ("orbit",       act1.orbit,       49.6,  99.6, 1.8, {}, 0.0),
+    ("launch",      act2.launch,      99.6,  130.6, 0.0, {}, 0.0),
+    ("release",     act2.release,     129.0, 160.6, 1.6, {}, 0.0),
+    ("flaw",        act2.flaw,        159.2, 169.6, 1.4, {}, 0.0),
+    ("optics",      act2.optics,      167.8, 180.0, 1.8, {"U": 12.0}, 0.0),
+    ("repair",      act2.repair,      179.0, 193.4, 1.0, {"U": 15.0}, 0.0),
+    ("firstlight",  act2.firstlight,  191.6, 207.4, 1.8, {}, 0.0),
+    ("jupiter",     act3.jupiter,     205.6, 217.8, 1.8, {}, 0.0),
+    ("saturn",      act3.saturn,      216.0, 227.6, 1.8, {}, 0.0),
+    ("pillars",     act3.pillars,     225.4, 256.8, 2.2, {"U": 31.4}, 0.0),
+    ("cosmos",      act3.cosmos,      255.0, 266.8, 1.8, {}, 0.0),
+    ("hole",        act3.hole,        265.0, 278.6, 1.8, {}, 0.0),
+    ("deepfield",   act3.deepfield,   276.8, 317.8, 1.8, {}, 0.0),
+    ("stretch",     act3.stretch,     316.0, 340.6, 1.8, {}, 0.0),
+    ("ariane",      act4.ariane,      340.6, 353.4, 0.0, {}, 0.0),
+    ("farewell",    act4.farewell,    352.0, 366.4, 1.4, {}, 0.0),
+    ("unfold",      act4.unfold,      364.8, 399.4, 1.6, {}, 0.0),
+    ("gold",        act4.gold,        397.9, 421.6, 1.5, {}, 0.0),
+    ("smacs",       act4.smacs,       419.8, 441.8, 1.8, {}, 0.0),
+    ("pillars_webb", act3.pillars_webb, 440.0, 466.0, 1.8, {}, 0.0),
+    ("cliffs",      act4.cliffs,      464.2, 490.4, 1.8, {}, 0.0),
+    ("wasp",        act4.wasp,        488.6, 510.4, 1.8, {}, 0.0),
+    ("momz",        act4.momz,        508.6, 526.0, 1.8, {}, 0.0),
+    ("still",       act5.still,       524.6, 531.0, 1.4, {}, 0.0),
+    ("webb_still",  act5.webb_still,  529.6, 535.4, 1.4, {}, 0.0),
+    ("roman",       act5.roman,       534.0, 542.4, 1.4, {}, 0.0),
+    ("forge",       act5.forge,       541.0, 549.8, 1.4, {}, 0.0),
+    ("ashes",       act5.ashes,       548.2, 559.8, 1.6, {}, 0.0),
+    ("last",        act5.last,        558.2, 568.4, 1.6, {}, 0.0),
+    ("credits",     act5.credits,     566.2, 600.0, 2.2, {}, 0.0),
+]
+# brightness of the whole picture over time: (second, level); straight lines between, eased
+FADES = [(0, 0), (3.0, 1), (97.6, 1), (99.5, 0), (99.7, 0), (102.2, 1), (338.6, 1), (340.5, 0), (340.7, 0), (342.2, 1), (596.2, 1), (599.3, 0), (600, 0)]
+def level(t):
+    for (a, x), (b, y) in zip(FADES, FADES[1:]):
+        if a <= t <= b: return x+(y-x)*fl.smooth(a, b, t) if x != y else x
+    return 0.0
+_F = {}
+def compose(f, t):
+    """The picture at time t (linear light, exposure applied)."""
+    if f.name+str(f.W) not in _F: _F[f.name+str(f.W)] = (fl.Frame(f), fl.Frame(f))
+    A, B = _F[f.name+str(f.W)]; live = []
+    for s in SHOTS:
+        if s[2] <= t < s[3]:
+            w = fl.smooth(s[2], s[2]+s[4], t) if s[4] > 0 else 1.0
+            live = ([] if w >= 1 else live)+[(s, w)]
+    A.clear(); first = True; lv = level(t)
+    if lv <= 0: return A
+    for s, w in live:
+        if w <= 0: continue
+        T = A if first else B; T.clear() if not first else None; g = s[1](T, f, t-s[2]+s[6], **s[5]) or {}; e = g.get("expo", 1.0)
+        if first: A.scale(e*(w if w < 1 and len(live) == 1 else 1.0)) if e != 1 or (w < 1 and len(live) == 1) else None; first = False
+        else: A.add(B, 1-w, w*e)
+    if lv < 1: A.scale(lv)
+    return A
+def grading(f, n): return fl.grade(f, expo=1.0, frame=n, grain=.0035)
+ENC = {"wide": ["-crf", "15.5"], "imax": ["-crf", "15.5"], "dome": ["-crf", "16.5"]}
+def encoder(f, path):
+    x = "aq-mode=3:aq-strength=0.9:sao=0:deblock=-2,-2:psy-rd=1.6:keyint=%d:min-keyint=1:open-gop=0:log-level=error:colorprim=bt709:transfer=bt709:colormatrix=bt709:range=limited" % (f.fps*2)
+    return subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "yuv420p10le", "-s", f"{f.W}x{f.H}", "-r", str(f.fps), "-i", "-", "-c:v", "libx265", "-preset", os.environ.get("FL_PRESET", "superfast"), *ENC[f.name], "-x265-params", x, "-pix_fmt", "yuv420p10le", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "-f", "matroska", path], stdin=subprocess.PIPE)
+def segment(f, k, path):
+    n0, n1 = int(round(k*SEG*f.fps)), int(round(min((k+1)*SEG, DUR)*f.fps)); tmp = path+".part"; p = encoder(f, tmp); Q = queue.Queue(3); bad = [0]
+    def pump():
+        while True:
+            b = Q.get()
+            if b is None: break
+            p.stdin.write(b.tobytes() if not b.flags.c_contiguous else memoryview(b))
+        p.stdin.close()
+    th = threading.Thread(target=pump); th.start()
+    for n in range(n0, n1): A = compose(f, n/f.fps); bad[0] += fl.L.fl_nbad(); Q.put(fl.to_yuv10(A, grading(f, n)))
+    Q.put(None); th.join(); assert p.wait() == 0, "encoder failed"; os.replace(tmp, path); return n1-n0, bad[0]
+def count(path): return int(subprocess.run(["ffprobe", "-v", "error", "-count_packets", "-select_streams", "v:0", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip().strip(",") or 0)
+def main():
+    c = sys.argv[1]
+    if c == "frame":
+        f = fl.FORMATS[sys.argv[2]].scaled(float(sys.argv[5]) if len(sys.argv) > 5 else 1.0); t = float(sys.argv[3]); a = time.time(); A = compose(f, t); im = fl.to_rgb8(A, grading(f, int(t*f.fps))); fl.save(im, sys.argv[4]); print(f"{time.time()-a:.2f}s bad {fl.L.fl_nbad()}")
+    elif c == "sheet":
+        import cv2
+        k, a, b, st = map(float, sys.argv[3:7]); names = sys.argv[7].split(",") if len(sys.argv) > 7 else ["wide"]; h = int(os.environ.get("H", "180")); nc = int(os.environ.get("COLS", "6")); cells = []
+        for t in np.arange(a, b+1e-6, st):
+            row = []
+            for n in names:
+                f = fl.FORMATS[n].scaled(k); A = compose(f, float(t)); im = fl.to_rgb8(A, grading(f, int(t*f.fps)))
+                if fl.L.fl_nbad(): print("bad pixels", n, t, fl.L.fl_nbad(), flush=True)
+                row.append(cv2.resize(im, (int(im.shape[1]*h/im.shape[0]), h), interpolation=cv2.INTER_AREA))
+            im = np.hstack(row); im = cv2.putText(im.copy(), f"{t:.1f}", (6, 16), cv2.FONT_HERSHEY_SIMPLEX, .48, (255, 220, 90), 1, cv2.LINE_AA); cells.append(np.pad(im, ((0, 3), (0, 3), (0, 0))))
+        while len(cells) % nc: cells.append(np.zeros_like(cells[0]))
+        cv2.imwrite(sys.argv[2], np.vstack([np.hstack(cells[i:i+nc]) for i in range(0, len(cells), nc)])[..., ::-1], [1, 90])
+    elif c == "render":
+        f = fl.FORMATS[sys.argv[2]]; me, of = (int(sys.argv[3]), int(sys.argv[4])) if len(sys.argv) > 4 else (0, 1); a, b = (float(sys.argv[5]), float(sys.argv[6])) if len(sys.argv) > 6 else (0, DUR); d = f"{OUT}/{f.name}"; os.makedirs(d, exist_ok=True)
+        for k in range(int(a//SEG), int(np.ceil(b/SEG))):
+            p = f"{d}/s{k:03d}.mkv"
+            if os.path.exists(p) or k % of != me: continue
+            t = time.time(); n, bad = segment(f, k, p); dt = time.time()-t; print(f"{time.strftime('%H:%M:%S')} {f.name} {k*SEG:.0f}s  {n} frames  {dt:.0f}s  {dt/n:.2f}s/frame  {os.path.getsize(p)/1e6:.0f} MB  {os.path.getsize(p)*8/1e6/(n/f.fps):.0f} Mbit/s  bad {bad}", flush=True)
+        print("DONE", f.name, flush=True)
+    elif c == "join":
+        f = fl.FORMATS[sys.argv[2]]; d = f"{OUT}/{f.name}"; S = [f"{d}/s{k:03d}.mkv" for k in range(int(np.ceil(DUR/SEG)))]; miss = [s for s in S if not os.path.exists(s)]; assert not miss, miss
+        for i, s in enumerate(S): n = count(s); assert n == int(round(min((i+1)*SEG, DUR)*f.fps))-int(round(i*SEG*f.fps)), (s, n)
+        open(f"{d}/list.txt", "w").write("".join(f"file '{s}'\n" for s in S)); subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", f"{d}/list.txt", "-c", "copy", f"{OUT}/{f.name}_silent.mkv"], check=True); print("joined", count(f"{OUT}/{f.name}_silent.mkv"), "frames")
+if __name__ == "__main__": main()

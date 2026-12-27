@@ -21,7 +21,7 @@ def launch(fr, f, u):
     far = 84.*(1-.10*fl.smooth(0, 10, u)); near = {"wide": .118, "imax": .108, "dome": .068}[f.name]*(1+.10*(u-25)/5); D = math.exp(math.log(far)*(1-k)+math.log(near)*k); w = fl.smooth(.0, 1., k)
     dA = norm(east*.86-north*.30+up*.56); dB = norm(east*.74-north*.52-up*.20+v*.16); o = norm(dA*(1-w)+dB*w); cam_p = P+o*D; look = norm(P+v*(.012 if D < 3 else 0)+up*(-.0)-cam_p)
     aim = norm(look+up*(1-k)*{"wide": .02, "imax": .02, "dome": .10}[f.name]); cam = rig(f, aim, up, tilt={"dome": 38.+4*w}, zoom={"wide": 1.0, "imax": 1.0}); R0 = np.eye(3); el = 23.; az = 84.; sun = norm(east*math.sin(az*D2R)*math.cos(el*D2R)+north*math.cos(az*D2R)*math.cos(el*D2R)+up*math.sin(el*D2R))
-    alt = np.linalg.norm(cam_p)-RE; stars(fr, cam, .20*fl.smooth(34, 50, alt)); earth(fr, cam, -cam_p, np.eye(3), sun, region="reg_cape", region2="reg_gulf", sunI=4.2, expo=1.0, steps=18, mie=.8)
+    alt = np.linalg.norm(cam_p)-RE; stars(fr, cam, .20*fl.smooth(34, 50, alt)); earth(fr, cam, -cam_p, np.eye(3), sun, region="reg_cape", region2="reg_gulf", sunI=4.5-.3*k, expo=1.0, steps=18, mie=.6+.2*k, veil=.40+.60*k)
     if T > .2:
         rs = np.random.RandomState(11); s = np.concatenate([[0], np.cumsum(1/np.linspace(1, 6., 1500)[::-1]**1.4)]); s = s/s[-1]*140; s = s[s < T-.02]; Q = traj(s); age = T-s; h = np.linalg.norm(Q, axis=1)-RE; m = len(s); rnd = rs.rand(1501, 6)[:m]; R = .009+.020*np.minimum(age, 6)**.8+.0085*age**1.05*(1+h/22.); wind = east*.012+north*.006; dq = np.linalg.norm(Q-cam_p, axis=1); sway = (rnd[:, :3]-.5)*R[:, None]*.9+np.outer(age*np.sin(h*.55)*.10, wind)+np.outer(age*np.cos(h*.9+1)*.06, north*.02)
         # hold back: thin the far column so each puff covers a few pixels, and add close, small puffs behind the boosters
@@ -38,7 +38,7 @@ def launch(fr, f, u):
             flame(eng+v*.0042+yy*.0022, .0040, .026, (1.3, 1.6, 2.6), (.5, .5, 1, 1))
         gl = min(1., (D/.5)**.35)*fl.smooth(0, 3, T); g0 = np.tan(np.radians(7.0+3.0*(1-k)))*(1+.05*math.sin(u*37)); y = np.cross(x, view)
         fr.sprites(cam, np.concatenate([quad(view, x*g0, y*g0, (0, 0, .5, .5), np.array([1.5, 1.0, .55])*.65*gl*(1-.75*k), 0), quad(view, x*g0*.9, y*g0*.9, (.5, 0, 1, .5), np.array([1.6, 1.2, .8])*.9*gl*(1-.95*k), 0)]), fl.tex("fx"))
-    fr.bloom(.075); return dict(expo=1.0)
+    label(fr, cam, aim, up, "dis", "dis2", pulse(u, 1.6, 3.2, 7.4, 9.0), y=LOW[f.name]); fr.bloom(.075); return dict(expo=1.0)
 # ---------------------------------------------------------------- release over the Caribbean
 def release(fr, f, u):
     """u 0..30: Hubble floats free of Discovery, 618 km up."""
@@ -48,7 +48,7 @@ def release(fr, f, u):
     th = (-58+34*k)*D2R; hgt = {"wide": .60-.10*k, "imax": .62-.10*k, "dome": .22}[f.name]; dist = {"wide": 47.-20*k, "imax": 42.-17*k, "dome": 23.-7*k}[f.name]; o = norm(side*math.cos(th)+fwd*math.sin(th)+up*hgt); cp = o*dist; tgt = -up*({"wide": 9.5, "imax": 9.0, "dome": 1.0}[f.name]*(1-k)+{"wide": 3.0, "imax": 3.0, "dome": 1.}[f.name]*k)+fwd*1.0; look = norm(tgt-cp); cam = rig(f, look, up, tilt={"dome": 52.})
     sun = norm(side*.40+fwd*.42+up*.86); Cc = C+cp*.001; stars(fr, cam, .22); earth(fr, cam, -Cc, np.eye(3), sun, region="reg_gulf", sunI=4.0, steps=18, mie=.7)
     W = fl.world(sun, sunI=3.9, spp={"wide": 3, "imax": 3, "dome": 4}[f.name], fill=(.004, .005, .007), Ec=-C, EM=np.eye(3), Eamb=1.0, skyk=0); ex, ey, ez = fwd, np.cross(up, fwd), up; Rd = np.stack([ex, ey, ez], 1); D.pose(Rd, bay-cp-ez*2.2); D.draw(fr, cam, W, fl.tex("milkyway"), fl.tex("day_apr"))
-    H.pose(Rh, -(Rh@np.array([0, 0, 6.3]))-cp, sa=math.degrees(.5), door=0); H.M.draw(fr, cam, W, fl.tex("milkyway"), fl.tex("day_apr")); fr.bloom(.06); return dict(expo=1.0)
+    H.pose(Rh, -(Rh@np.array([0, 0, 6.3]))-cp, sa=math.degrees(.5), door=0); H.M.draw(fr, cam, W, fl.tex("milkyway"), fl.tex("day_apr")); label(fr, cam, look, up, "hub", "hub2", pulse(u, 21.5, 23.2, 27.6, 29.2), x={"wide": 13., "imax": 14., "dome": 0.}[f.name], y={"wide": 11.5, "imax": 14.5, "dome": 20.}[f.name]); fr.bloom(.06); return dict(expo=1.0)
 # ---------------------------------------------------------------- the flaw
 def star_img(fr, cam, d, up, step, size, gain=1.0, rot=.6, tint=(1, .97, .92)):
     """Hubble's own picture of one star; step 0 = as launched, 1 = after the repair."""
@@ -84,6 +84,8 @@ def optics(fr, f, u, fix=0.0, U=11.0):
     # the image formed: a smear while the rays miss each other, a point when they meet
     c = up*(FOC+.35*(1-fix))-cp; d = norm(c); L = np.linalg.norm(c); x = norm(np.cross(d, up)); y = np.cross(x, d); h = math.atan(.42/L)*(1-fix)+math.atan(.30/L)*fix; fr.sprites(cam, np.concatenate([quad(d, x*h, y*h*(1+.6*(1-fix)), (.5, .5, 1, 1), np.array([1., .72, .42])*(.20*(1-fix)+.35*fix)*on, 0), quad(d, x*h*3, y*h*3, (.5, 0, 1, .5), np.array([1., .9, .75])*1.5*fix*on, 0), quad(d, x*h*4, y*h*4, (0, 0, .5, .5), np.array([1., .8, .5])*.5*fix*on, 0)]), fl.tex("fx"))
     t = np.linspace(0, 2*math.pi, 2600); ring = np.stack([1.2*np.cos(t), 1.2*np.sin(t), 0*t+1.44/(4*FOC)], 1)-cp; ring /= np.linalg.norm(ring, axis=1, keepdims=True); gl = pulse(u, 4.0, 5.5, 9.0, 10.5)*(1-fix); fr.points(cam, ring.astype(np.float32), (np.ones((2600, 1))*np.array([[1., .42, .20]])*(.10+.55*gl)*K).astype(np.float32), np.array([1.6*max(K, .6)]))
+    a = pulse(u, 5.0, 6.4, 9.6, 10.8)*(1-fix); q = {"wide": .86, "imax": 1., "dome": 1.5}[f.name]
+    if a > .003: T = lab().on(cam); T.show(fr, look, up, "err", {"wide": 14., "imax": 15., "dome": 28.}[f.name], {"wide": -14.2, "imax": -14.6, "dome": -32.}[f.name], 1.25*q, .8*a)
     fr.bloom(.09); return dict(expo=1.0)
 # ---------------------------------------------------------------- the repair
 def arm_model():
@@ -101,11 +103,11 @@ def repair(fr, f, u, U=16.0):
     W = fl.world(sun, sunI=3.6, spp={"wide": 3, "imax": 3, "dome": 4}[f.name], fill=(.004, .005, .007), Ec=-C, EM=np.eye(3), Eamb=1.0); T1, T2 = fl.tex("milkyway"), fl.tex("day_dec"); t0 = -(Q@cp)
     D.pose(Q, t0+Q@np.array([0, 0, -1.6])); D.draw(fr, cam, W, T1, T2)
     Rh = Q@rotm((0, 0, 1), 1.05); H.pose(Rh, t0+Q@np.array([-7.25, 0, .55]), sa=90, door=0); H.M.draw(fr, cam, W, T1, T2); A_.pose(Q, t0); A_.draw(fr, cam, W, T1, T2)
-    fz = np.array([1., .10, 0]); fz = norm(fz); y_ = np.array([0, 0, 1.]); sway = .03*math.sin(u*.7); y_ = norm(y_+np.array([-.12+sway, .02, 0])); fz = norm(fz-(fz@y_)*y_); Rs = Q@np.stack([np.cross(y_, fz), y_, fz], 1); S.pose(Rs, t0+Q@a); S.draw(fr, cam, W, T1, T2); fr.bloom(.06); return dict(expo=1.0)
+    fz = np.array([1., .10, 0]); fz = norm(fz); y_ = np.array([0, 0, 1.]); sway = .03*math.sin(u*.7); y_ = norm(y_+np.array([-.12+sway, .02, 0])); fz = norm(fz-(fz@y_)*y_); Rs = Q@np.stack([np.cross(y_, fz), y_, fz], 1); S.pose(Rs, t0+Q@a); S.draw(fr, cam, W, T1, T2); label(fr, cam, look, upv, "end", "end2", pulse(u, .8, 1.8, 4.6, 5.8), x={"wide": 23., "imax": 27.5, "dome": -56.}[f.name], y={"wide": 13., "imax": 17., "dome": 2.}[f.name], face=1.); fr.bloom(.06); return dict(expo=1.0)
 def firstlight(fr, f, u, U=16.0):
     """The star snaps into focus (18 December 1993), then the spiral galaxy M100: before, and after."""
     cam = rig(f, DEEP, UP, tilt={"dome": 46.}); S = {"wide": 19., "imax": 23., "dome": 38.}[f.name]; st = fl.smoother(1.6, 4.0, u); k = fl.smooth(6.3, 8.4, u); b = 1-k; milkyway(fr, cam, 1.2*b+.0, sat=1., floor=.006, tint=SKYTINT)
     if b > 0: field(fr, cam, DEEP, UP, 5, 9, st, {"wide": 27, "imax": 33, "dome": 62}[f.name], S, 1.5*b); star_img(fr, cam, DEEP, UP, st, S*1.1, 2.6*b*(1-.55*st)); glare(fr, cam, DEEP, .10*st*b*(1+1.6*pulse(u, 3.0, 3.9, 4.2, 6.)), .55, (1, .95, .88))
     if k > 0:
-        w = fl.smoother(9.6, 12.2, u); g = {"wide": .52, "imax": .66, "dome": 1.45}[f.name]*(1+.012*(u-6)); asp = 3645/3664.; fr.sprites(cam, quad(DEEP, norm(np.cross(DEEP, UP))*g, np.cross(norm(np.cross(DEEP, UP)), DEEP)*g*asp, (0, 0, 1, 1), np.ones(3)*1.25*k*(1-w), 0), fl.tex("m100a")); fr.sprites(cam, quad(DEEP, norm(np.cross(DEEP, UP))*g, np.cross(norm(np.cross(DEEP, UP)), DEEP)*g*asp, (0, 0, 1, 1), np.ones(3)*1.25*k*w, 0), fl.tex("m100b")); stars(fr, cam, .12*k, vmax=7)
+        w = fl.smoother(9.6, 12.2, u); g = {"wide": .52, "imax": .66, "dome": 1.45}[f.name]*(1+.012*(u-6)); asp = 3645/3664.; fr.sprites(cam, quad(DEEP, norm(np.cross(DEEP, UP))*g, np.cross(norm(np.cross(DEEP, UP)), DEEP)*g*asp, (0, 0, 1, 1), np.ones(3)*1.25*k*(1-w), 0), fl.tex("m100a")); fr.sprites(cam, quad(DEEP, norm(np.cross(DEEP, UP))*g, np.cross(norm(np.cross(DEEP, UP)), DEEP)*g*asp, (0, 0, 1, 1), np.ones(3)*1.25*k*w, 0), fl.tex("m100b")); stars(fr, cam, .12*k, vmax=7); T = lab().on(cam); y = LOW[f.name]*1.04; z = {"wide": .86, "imax": 1., "dome": 1.55}[f.name]; T.show(fr, DEEP, UP, "m1", 0, y, 2.5*z, k); T.show(fr, DEEP, UP, "m1a", 0, y-2.35*z, 1.35*z, .82*k*(1-fl.smooth(0, .45, w))); T.show(fr, DEEP, UP, "m1b", 0, y-2.35*z, 1.35*z, .82*k*fl.smooth(.55, 1, w))
     fr.bloom(.06); return dict(expo=1.05)

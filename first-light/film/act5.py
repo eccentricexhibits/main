@@ -46,10 +46,10 @@ def forge(fr, f, u, U=9.0):
     look = norm([.42, -.70, .36]); up = norm(UP-(UP@look)*look); up = rotm(look, .5)@up; r = np.cross(look, up); cam = rig(f, look, up, tilt={"dome": 50.}); tc = 4.7; K = f.W/3840 if f.name == "wide" else f.W/4096; Z = {"wide": 1., "imax": 1.12, "dome": 1.9}[f.name]; dim = 1-.80*pulse(u, tc-.05, tc+.15, tc+.8, tc+3.5); milkyway(fr, cam, 3.0*dim, sat=1.1, floor=.004, tint=SKYTINT); stars(fr, cam, .8*dim)
     n = norm(up*.80-look*.50+r*.18); a1 = norm(np.cross(n, look)); a2 = np.cross(n, a1); A3 = np.stack([a1, a2, n], 1); sep = lambda t: .36*Z*np.maximum((tc-t)/6.2, 0)**.42; ph = lambda t: -21*np.maximum(tc-t, 0)**.60; fx = fl.tex("fx"); C = look*1.0; x0 = r; hot = fl.smooth(tc-3, tc, u)
     if u < tc:
-        s, p = float(sep(u)), float(ph(u)); T = np.linspace(0, .62, 700); tt = u-T; S = sep(tt); Ph = ph(tt)
+        s, p = float(sep(u)), float(ph(u)); T = np.linspace(0, 1.2, 1500); tt = u-T; S = sep(tt); Ph = ph(tt); back = np.abs(Ph-p)      # angle travelled since
         for sg, cl in ((1, (.55, .78, 1.30)), (-1, (1.0, .95, 1.10))):
-            for w_, (gn, sm, lag) in enumerate(((34, 1.2, 5.2), (16, 7., 3.4))):   # a stream of torn-off matter trailing each star
-                q = C+((np.cos(Ph)[:, None]*a1+np.sin(Ph)[:, None]*a2)*(sg*S/2*(1+.30*T))[:, None]); w = np.exp(-T*lag)*np.clip(T/.012, 0, 1); fr.points(cam, (q/np.linalg.norm(q, axis=1, keepdims=True)).astype(np.float32), (np.array(cl)*(w*gn*K*K*(.35+.9*hot))[:, None]).astype(np.float32), ((sm+9*T)*max(K, .4)*Z**.6).astype(np.float32))
+            for w_, (gn, sm, lag) in enumerate(((30, 1.2, .95), (15, 7., .62))):   # a stream of torn-off matter trailing each star, less than half a turn long
+                q = C+((np.cos(Ph)[:, None]*a1+np.sin(Ph)[:, None]*a2)*(sg*S/2*(1+.075*back))[:, None]); w = np.exp(-back*lag)*np.clip(1-back/3.4, 0, 1)*np.clip(back/.05, 0, 1); fr.points(cam, (q/np.linalg.norm(q, axis=1, keepdims=True)).astype(np.float32), (np.array(cl)*(w*gn*K*K*(.45+.9*hot))[:, None]).astype(np.float32), ((sm+2.2*back)*max(K, .4)*Z**.6).astype(np.float32))
             c = C+(a1*math.cos(p)+a2*math.sin(p))*(sg*s/2); d = norm(c); x = norm(np.cross(d, up)); y = np.cross(x, d); g = .010*Z; fr.sprites(cam, np.concatenate([quad(d, x*g, y*g, (.5, .5, 1, 1), np.array(cl)*5.0, 0), quad(d, x*g*7, y*g*7, (0, 0, .5, .5), np.array(cl)*(.55+.9*hot), 0), quad(d, x*g*13, y*g*13, (.5, 0, 1, .5), np.array(cl)*(.30+.5*hot), 0)]), fx)
         g = s*3.4; fr.sprites(cam, quad(C, a1*g, a2*g, (0, 0, .5, .5), np.array([.34, .40, .62])*(.10+.55*hot**2), 0), fx)
     else:
@@ -70,3 +70,29 @@ def last(fr, f, u, U=9.0):
     lst = 291+u*.08; Q = local(lst, LAT); az = {"wide": 196., "imax": 196., "dome": 187.}[f.name]+1.2*u/U; alt = {"wide": 21.0, "imax": 20.0, "dome": 20.}[f.name]+{"wide": 1.5, "imax": 1.5, "dome": .3}[f.name]*u; d = lambda A, h: Q@np.array([math.sin(A*D2R)*math.cos(h*D2R), math.cos(A*D2R)*math.cos(h*D2R), math.sin(h*D2R)]); look = d(az, alt); cam = rig(f, look, Q[:, 2], tilt={"dome": 20.}); milkyway(fr, cam, 5.6, sat=1.15, floor=.004, tint=SKYTINT); stars(fr, cam, 1.05, twinkle=.16, t=u); fr.sky(in_frame(cam, Q), hglow(), gain=.026)
     S = site(); eye = np.array([-3.0+.06*u, 60-.25*u, 1.8+.02*u]) if not f.dome else np.array([-6.5+.06*u, 27-.12*u, 7.75]); S.M.pose(Q, -(Q@eye), vis=[0 if n == "robe" else 1 for n in S.names] if "robe" in S.names else None); w = fl.world(d(300, 40), sunI=.17, sunc=(.74, .88, 1.20), sunr=.02, spp=4, fill=(.0046, .0060, .0090), skyk=2.2, bounces=0, frame=0); S.M.draw(fr, cam, w, fl.tex("milkyway"), None)
     A = np.linspace(0, 1, 2); s = u/U; p = norm(fl.lerp(1, 0, s)*d({"wide": 168., "imax": 165., "dome": 130.}[f.name], {"wide": 26., "imax": 26., "dome": 22.}[f.name])+s*d({"wide": 214., "imax": 218., "dome": 245.}[f.name], {"wide": 46., "imax": 50., "dome": 74.}[f.name])); K = f.W/3840 if f.name == "wide" else f.W/4096; a = fl.smooth(.2, 1.5, u); g = 1.4*a*K*K; fr.points(cam, np.tile(p[None], (3, 1)).astype(np.float32), (np.array([[150.], [55.], [26.]])*np.array([1., .97, .90])*g).astype(np.float32), np.array([1.5*max(K, .4), 7*max(K, .4), 20*max(K, .4)])); fr.bloom(.08); return dict(expo=1.12)
+# ---------------------------------------------------------------- credits, over Roman's Carina
+CARDS = [
+    (2.2, 8.0, "FIRST LIGHT", ["Written, animated and scored with Claude", "Every scene is computer animation built on real data and real pictures", "Narrated by a computer-generated voice"]),
+    (8.4, 15.8, "Pictures", ["Hubble and Webb: NASA, ESA, CSA, STScI, ESA/Hubble and ESA/Webb", "Behind these words: Roman\u2019s view of the Carina Nebula. NASA, STScI, Caltech/IPAC", "Jupiter and Saturn: NASA, ESA, STScI (OPAL) and NASA/JPL/Space Science Institute", "Andromeda: Local Group Survey Team, T.A. Rector (UAA), NOIRLab/NSF/AURA", "MoM-z14 field: NASA, ESA, CSA, STScI, Rohan Naidu (MIT)"]),
+    (16.2, 23.6, "Data and models", ["Stars and Milky Way: ESA/Gaia/DPAC and NASA", "Earth: NASA Earth Observatory, GIBS, HLS (modified Copernicus Sentinel data 2023)", "Moon: NASA Scientific Visualization Studio", "Hubble, Webb, Roman and Shuttle: NASA 3D Resources", "WASP-39 b: JWST Transiting Exoplanet Community Early Release Science team"]),
+    (24.0, 29.0, "Voices from the archive", ["Discovery, April 1990 \u00b7 Baltimore, December 1993 \u00b7 Kourou, December 2021", "NASA, ESA, CNES, Arianespace"]),
+    (29.4, 34.6, None, ["Licences and sources are listed in the show notes", "NASA, ESA and the other organisations named here did not make or endorse this film"]),
+]
+def cap7():
+    if "cap7" not in _T:
+        I = {}
+        for i, (_, _, h, L_) in enumerate(CARDS):
+            if h: I[f"h{i}"] = (h, "jost", 200, 210, .30) if i == 0 else (h, "corm", 500, 170, .02)
+            for j, t in enumerate(L_): I[f"l{i}{j}"] = (t, "jost", 300, 104, .035)
+        _T["cap7"] = Type("type7", I)
+    return _T["cap7"]
+def credits(fr, f, u, U=33.8):
+    carina(fr, f, u, U=U, gain=.15, k0=.05, k1=.95, cap=False); m = neb_carina(f).m; T = cap7()
+    cam = rig(f, m.az, m.ay, tilt={"dome": 42.}); T.on(cam); z = {"wide": .98, "imax": 1.12, "dome": 1.6}[f.name]
+    for i, (a, b, h, L_) in enumerate(CARDS):
+        k = pulse(u, a, a+.9, b-.9, b)
+        if k <= .003: continue
+        n = len(L_); y = z*(1.05*n+(1.6 if h else 0))
+        if h: T.show(fr, m.az, m.ay, f"h{i}", 0, y, (2.5 if i else 2.9)*z, k, (1, .985, .95)); y -= 2.9*z
+        for j in range(n): T.show(fr, m.az, m.ay, f"l{i}{j}", 0, y-2.05*z*j, 1.22*z, .90*k)
+    return dict(expo=1.)

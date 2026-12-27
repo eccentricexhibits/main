@@ -23,7 +23,9 @@ void upadd(const float*, int, int, float*, int, int, float, float, int, int);
 void to_rgb8(const Grade*, const float*, const float*, const float*, uint8_t*, int, int, int);
 void to_yuv10(const Grade*, const float*, const float*, const float*, uint16_t*, uint16_t*, uint16_t*, float*, float*, int, int, int);
 int mesh_probe(const Cam*, RTCScene, int, int, int, int, int);
-void mesh_tile(const Cam*, RTCScene, const Geo*, const World*, const Tex*, const Tex*, float*, float*, float*, int, int, int, int, float);
+void mesh_tile(const Cam*, RTCScene, const Geo*, const World*, const Tex*, const Tex*, float*, float*, float*, float**, int, int, int, int, float);
+void mesh_filter(int, int, float**, float**, float**, int, int, int, int, int, bool, float);
+void mesh_resolve(int, float**, float**, float*, float*, float*, int, int, int, int);
 void sprite_rect(const Cam*, const Sprite*, const Tex*, float*, float*, float*, int, int, int, int, float, int);
 }
 #define ROWS(H, step) _Pragma("omp parallel for schedule(dynamic,1)") for (int y0 = 0; y0 < (H); y0 += (step))
@@ -87,13 +89,23 @@ Model* fl_model(const float* V, int nv, const int* I, const int* pbase, int nobj
 }
 void fl_model_rebuild(Model* m, int o) { RTCGeometry g = rtcGetGeometry(m->sub[o], 0); rtcUpdateGeometryBuffer(g, RTC_BUFFER_TYPE_VERTEX, 0); rtcCommitGeometry(g); rtcCommitScene(m->sub[o]); }
 void fl_model_xf(Model* m, const float* xf, const int* vis) { for (size_t o = 0; o < m->inst.size(); o++) { rtcSetGeometryTransform(m->inst[o], 0, RTC_FORMAT_FLOAT3X4_ROW_MAJOR, xf + 12*o); if (vis[o]) rtcEnableGeometry(m->inst[o]); else rtcDisableGeometry(m->inst[o]); rtcCommitGeometry(m->inst[o]); } rtcCommitScene(m->top); }
+static float* Qbuf[17]; static long Qn = 0;
 long fl_model_draw(const Cam* c, Model* m, const Geo* g, const World* w, const Tex* sky, const Tex* earth, float* R, float* G, float* B, float expo) {
+  const long npx = (long)c->W*c->H; if (npx > Qn) { for (auto& p : Qbuf) { free(p); p = (float*)calloc(npx, 4); } Qn = npx; } float** Q = Qbuf;
   const int T = 16; const int tw = (c->W+T-1)/T, th = (c->H+T-1)/T; std::vector<uint8_t> a(tw*th, 0), b(tw*th, 0);
 #pragma omp parallel for schedule(dynamic,2)
   for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) a[y*tw+x] = mesh_probe(c, m->top, x*T, y*T, std::min(x*T+T, c->W), std::min(y*T+T, c->H), 2);
   std::vector<int> L; for (int y = 0; y < th; y++) for (int x = 0; x < tw; x++) { bool h = false; for (int j = -1; j <= 1 && !h; j++) for (int i = -1; i <= 1; i++) { int X = x+i, Y = y+j; if (X >= 0 && Y >= 0 && X < tw && Y < th && a[Y*tw+X]) { h = true; break; } } if (h) L.push_back(y*tw+x); }
 #pragma omp parallel for schedule(dynamic,4)
-  for (size_t i = 0; i < L.size(); i++) { int x = L[i]%tw, y = L[i]/tw; mesh_tile(c, m->top, g, w, sky, earth, R, G, B, x*T, y*T, std::min(x*T+T, c->W), std::min(y*T+T, c->H), expo); }
+  for (size_t i = 0; i < L.size(); i++) { int x = L[i]%tw, y = L[i]/tw; mesh_tile(c, m->top, g, w, sky, earth, R, G, B, Q, x*T, y*T, std::min(x*T+T, c->W), std::min(y*T+T, c->H), expo); }
+  // smooth the bounced light and the soft shadows, then add them to the picture
+  float* A[4] = {Q[0], Q[1], Q[2], Q[6]}; float* D[4] = {Q[13], Q[14], Q[15], Q[16]}; const float pix = c->proj ? (float)M_PI_2/c->rad : 1.f/c->f;
+  for (int k = 0; k < 4; k++) {
+#pragma omp parallel for schedule(dynamic,8)
+    for (size_t i = 0; i < L.size(); i++) { int x = L[i]%tw, y = L[i]/tw; mesh_filter(c->W, c->H, Q, A, D, x*T, y*T, std::min(x*T+T, c->W), std::min(y*T+T, c->H), 1<<k, k < 2, pix); }
+    std::swap_ranges(A, A+4, D); }
+#pragma omp parallel for schedule(dynamic,8)
+  for (size_t i = 0; i < L.size(); i++) { int x = L[i]%tw, y = L[i]/tw; mesh_resolve(c->W, Q, A, R, G, B, x*T, y*T, std::min(x*T+T, c->W), std::min(y*T+T, c->H)); }
   return (long)L.size()*T*T;
 }
 RTCScene fl_model_scene(Model* m) { return m->top; }

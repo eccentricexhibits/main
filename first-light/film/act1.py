@@ -8,9 +8,18 @@ def cap():
         S = {"title": ("FIRST LIGHT", "jost", 200, 420, .34), "sub": ("The story of Hubble and Webb", "cormi", 400, 200, .03), "m31": ("Andromeda Galaxy", "corm", 500, 170, .02), "m31b": ("2.5 million light-years away", "jost", 300, 110, .06), "ngr": ("Nancy Grace Roman", "corm", 500, 170, .02), "ngrb": ("NASA\u2019s first Chief of Astronomy", "jost", 300, 110, .06)}
         _T["cap"] = Type("type1", S)
     return _T["cap"]
-def caption(ty, fr, cam, look, up, k, k2, a, x=0, y=0, s=1.0, rgb=(1, 1, 1), align="c"):
+def caption(ty, fr, cam, look, up, k, k2, a, x=0, y=0, s=1.0, rgb=(1, 1, 1), align="c", **q):
     """Two-line caption; sized for each screen so it reads at the same comfortable width."""
-    f = fr.fmt; z = {"wide": .86, "imax": 1.0, "dome": 1.55}[f.name]*s; ty.on(cam); ty.show(fr, look, up, k, x, y, 2.5*z, a, rgb, align); ty.show(fr, look, up, k2, x, y-2.35*z, 1.35*z, a*.82, rgb, align)
+    f = fr.fmt; z = {"wide": .86, "imax": 1.0, "dome": 1.55}[f.name]*s; ty.on(cam); h = ty.show(fr, look, up, k, x, y, 2.5*z, a, rgb, align, **q); ty.show(fr, look, up, k2, size=1.35*z, a=a*.82, rgb=rgb, align=align, under=h, dy=-2.35*z)
+def lab():
+    """Captions for acts two and three: a title line and a small line under it."""
+    if "lab" not in _T:
+        C_ = lambda t: (t, "corm", 500, 170, .02); J = lambda t: (t, "jost", 300, 110, .06)
+        _T["lab"] = Type("type6", {"dis": C_("Shuttle Discovery"), "dis2": J("Kennedy Space Center, Florida \u00b7 24 April 1990"), "hub": C_("Hubble Space Telescope"), "hub2": J("618 kilometres above Earth"), "err": J("Shape error exaggerated"), "end": C_("Shuttle Endeavour"), "end2": J("December 1993"), "m1": C_("Galaxy M100"), "m1a": J("Hubble, before the repair \u00b7 1993"), "m1b": J("Hubble, with a later camera \u00b7 2009"), "jup": C_("Jupiter"), "jup2": J("July 1994 \u00b7 reconstruction"), "pil": C_("Pillars of Creation"), "pil2": J("Hubble \u00b7 visible light"), "pil3": J("Webb \u00b7 infrared light"), "hol": C_("Supermassive black hole"), "hol2": J("Computer simulation"), "udf": C_("Hubble Ultra Deep Field"), "udf2": J("About 10,000 galaxies in one small patch of sky")})
+    return _T["lab"]
+def label(fr, cam, look, up, k, k2, a, **q):
+    if a > .003: caption(lab(), fr, cam, look, up, k, k2, a, **q)
+LOW = {"wide": -13.4, "imax": -18.2, "dome": -26.}      # the usual height of a caption below the centre of the picture, degrees
 def rig(f, look, up=UP, **k):
     """Camera plus the direction its picture is centred on, in every format."""
     d = {a: b for a, b in k.items() if not isinstance(b, dict)}; d.update({a: b.get(f.name, b.get("flat")) for a, b in k.items() if isinstance(b, dict)}); return camera(f, look, up=up, **{a: b for a, b in d.items() if b is not None})
@@ -86,7 +95,7 @@ def moonrise(fr, f, u):
     sdir = norm(norm(C)*math.cos((size*1.0)*D2R)+(r*math.cos(.62)+up*math.sin(.62))*math.sin((size*(.80+.262*fl.smooth(1.0, 8.2, u)))*D2R)); ang = math.degrees(math.acos(np.clip(sdir@norm(C), -1, 1))); vis = fl.smooth(size-.25, size+.42, ang); near = fl.smooth(size-4, size+.3, ang)
     stars(fr, cam, .8*(1-.8*vis)); milkyway(fr, cam, 3.0*(1-.9*vis), sat=1.1, floor=.004, tint=SKYTINT)
     x = norm(C); q = np.zeros(1, fl.SPR); q["c"] = sdir; h = math.tan(26*D2R); a = norm(np.cross(sdir, up)); q["ex"] = a*h; q["ey"] = np.cross(a, sdir)*h; q["uv"] = (0, 0, .5, .5); q["rgb"] = np.array([.75, .82, 1.])*.075*(near*.8+vis*.2); fr.sprites(cam, q, fl.tex("fx"))
-    B = fl.Body(); B.C[:] = C; B.radius = 1737.4; B.flat = 1.0; B.M[:] = (rotm((0, 0, 1), 2.35)@rotm((1, 0, 0), .25)).ravel(); B.sun[:] = sdir; B.sunI = 5.0; B.amb[:] = (.0150, .0190, .0270); B.bump = 1.5; B.has_norm = 1; B.expo = 1.0; B.term = .02; B.minn = 0.; B.limb = 0.; fr.body(cam, B, fl.tex("moon"), fl.tex("moon_n"))
+    B = fl.Body(); B.C[:] = C; B.radius = 1737.4; B.flat = 1.0; B.M[:] = (rotm((0, 0, 1), 2.35)@rotm((1, 0, 0), .25)).ravel(); B.sun[:] = sdir; B.sunI = 5.0; B.amb[:] = (.0370, .0440, .0570); B.bump = 1.5; B.has_norm = 1; B.expo = 1.0; B.term = .02; B.minn = 0.; B.limb = 0.; fr.body(cam, B, fl.tex("moon"), fl.tex("moon_n"))
     glare(fr, cam, sdir, (.55*vis+.010*near), 1.0+.25*vis, (1, .96, .90), rays=.55, disc=.16*vis); fr.bloom(.08); return dict(expo=1.0)
 # ---------------------------------------------------------------- outwards, through the real positions of the stars, to Andromeda
 M31 = radec(10.6847, 41.2690)
@@ -109,7 +118,7 @@ def orbit(fr, f, u, U=50.0):
     Eq = np.eye(3); ga = 1.05; Rz = rotm((0, 0, 1), ga); toJ = lambda v: Rz@v; cam = rig(f, toJ(look), toJ(up), tilt={"dome": 26.}); dawn = fl.smooth(.60, .76, s); day = fl.smooth(.66, .95, s)
     P = SP@Rz.astype(np.float32); hC = np.linalg.norm(C); mu = P@(C/hC).astype(np.float32); tang = np.where(mu < 0, hC*np.sqrt(np.maximum(1-mu**2, 0)), 1e9)-RE; nearlimb = np.clip((70-tang)/45, 0, 1)*(tang < 1e8); ext = np.clip((tang-6)/38, 0, 1)
     milkyway(fr, cam, 4.6*(1-.8*dawn), sat=1.15, floor=.004, tint=SKYTINT); stars(fr, cam, (1-.62*dawn), keep=(ext*(nearlimb < .02)).astype(np.float32)); stars(fr, cam, 1-.62*dawn, twinkle=.8, t=u, keep=(ext*(nearlimb >= .02)).astype(np.float32), tint=(1.05, .92, .74))
-    earth(fr, cam, toJ(-C), Rz.T, toJ(sun), night=1.35, nreg="nreg_gulf", sunI=3.4, expo=1.0, airglow=.10, mie=1.0, steps=18)
+    earth(fr, cam, toJ(-C), Rz.T, toJ(sun), night=1.35, nreg="nreg_gulf", sunI=3.4, expo=1.0, airglow=.12, mie=1.0, steps=18)
     vis = fl.smooth(20.32, 19.95, dep) if False else 1-fl.smooth(19.92, 20.34, dep); glare(fr, cam, toJ(sun), .62*vis+.02*dawn, .9+.35*day, (1, .90, .76), disc=.22*vis)
     # Nancy Grace Roman: the photograph gathers out of the star field, holds, and lets go
     a = pulse(u, 20.0, 23.4, 28.4, 30.6); y0 = {"wide": 9.6, "imax": 13.5, "dome": 27.}[f.name]; g = {"wide": .200, "imax": .265, "dome": .46}[f.name]; d = norm(toJ(look*math.cos(y0*D2R)+np.cross(r, look)*math.sin(y0*D2R)))
