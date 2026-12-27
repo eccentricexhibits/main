@@ -7,6 +7,10 @@
 #include <cstdint>
 #include <algorithm>
 #include <atomic>
+#include <immintrin.h>
+// Numbers too small to matter (below 1e-38) count as zero: working them out exactly took up to half of the time, without changing one pixel.
+// The switch belongs to each thread; OpenMP's threads take it over from the thread that loads this library.
+__attribute__((constructor)) static void tiny_is_zero() { _mm_setcsr(_mm_getcsr() | 0x8040); }
 struct Cam { int W, H, proj, pad; float cx, cy, f, rad; float right[3], up[3], fwd[3]; };
 struct Tex; struct Shell; struct Earth; struct Body; struct Grade; struct Geo; struct World;
 struct Sprite { float c[3]; float ex[3]; float ey[3]; float u0,v0,u1,v1; float rgb[3]; float alpha; };
