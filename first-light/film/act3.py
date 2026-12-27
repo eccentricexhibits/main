@@ -11,7 +11,7 @@ def body(C, R, M, sun, sunI=3., flat=1., **k):
 def jupiter(fr, f, u, U=12.0):
     """July 1994: Jupiter with the scars of comet Shoemaker-Levy 9."""
     k = u/U; look = norm([.62, -.55, .16]); r = norm(np.cross(look, UP)); up = np.cross(r, look); up = norm(up*math.cos(.28)+r*math.sin(.28)); r = np.cross(look, up); cam = rig(f, look, up, tilt={"dome": 48.}); size = {"wide": 27., "imax": 31., "dome": 47.}[f.name]*(1+.10*fl.smoother(0, U, u)); D = 1/math.sin(size*D2R); C = (look*math.cos(.20)+r*math.sin(.20)*{"wide": .85, "imax": .5, "dome": .2}[f.name]+up*{"wide": .16, "imax": .10, "dome": .05}[f.name]); C = norm(C)*D
-    ax = norm(up*.94+look*.30-r*.10); x = norm(np.cross(ax, look)); y = np.cross(ax, x); M = np.stack([x, y, ax])      # rows: body axes
+    ax = norm(up*.94+look*{"wide": .30, "imax": .30, "dome": .60}[f.name]-r*.10); x = norm(np.cross(ax, look)); y = np.cross(ax, x); M = np.stack([x, y, ax])      # rows: body axes
     sun = norm(-look*.50-r*.86+up*.06); stars(fr, cam, .35); milkyway(fr, cam, 1.4, sat=1.1, floor=.005, tint=SKYTINT)
     B = body(C, 1., M, sun, 1.30, .935, limb=.60, rotu=-.335+.030*k, flow=1, time=u*.0005, term=.06, haze=.05, hazew=.02, hazec=(.55, .62, .75), amb=(.0008, .0009, .0012)); fr.body(cam, B, fl.tex("jup9"))
     for a, d, s, c in ((-.98+.05*k, .55, .026, (1., .86, .52)), (1.22-.035*k, .28, .022, (.86, .82, .76))):
