@@ -6,7 +6,7 @@ import sys, os, subprocess, json
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE+"/engine")
 import fl
 OUT = os.environ.get("FL_OUT", fl.SCR+"/out"); FIN = OUT+"/final"; AU = OUT+"/audio"
-NAME = {"wide": "first-light_16x9_2160p24", "imax": "first-light_imax_143_24", "dome": "first-light_fulldome_4k30"}; LIGHT = {"wide": ("first-light_16x9_1080p24", "1920:1080", 19), "imax": ("first-light_imax_143_2k24", "2048:1432", 20.5), "dome": ("first-light_fulldome_2k30", "2048:2048", 22)}
+NAME = {"wide": "first-light_16x9_2160p24", "imax": "first-light_imax_143_24", "dome": "first-light_fulldome_4k30"}; LIGHT = {"wide": ("first-light_16x9_1080p24", "1920:1080", 19), "imax": ("first-light_imax_143_2k24", "2048:1432", 21.5), "dome": ("first-light_fulldome_2k30", "2048:2048", 22)}
 CHAPTERS = [(0, "Looking into the past"), (49.6, "Above the air"), (99.6, "Discovery"), (159.2, "The flaw"), (179, "The repair"), (205.6, "What Hubble saw"), (276.8, "The deep field"), (316, "Stretched light"), (340.6, "Webb leaves Earth"), (364.8, "The unfolding"), (419.8, "Webb's first light"), (464.2, "Cosmic Cliffs"), (488.6, "Other worlds"), (508.6, "The most distant galaxy"), (524.6, "Today"), (541, "Where gold comes from"), (566.2, "Credits")]
 def run(*a): print(" ".join(a)[:300], flush=True); subprocess.run(a, check=True)
 def meta(a=0, b=600):
@@ -56,6 +56,7 @@ def parts(f, limit=405e6):
         return c+[60]
     n = len(split(limit))-1; c = split(next(x for x in range(int(max(size)), int(limit)+10**6, 10**6) if len(split(x))-1 == n))      # the fewest parts, as equal as possible
     for i, (a, b) in enumerate(zip(c, c[1:])):
+        if os.environ.get("FL_PART", str(i+1)) != str(i+1): continue            # just one of them, to replace it
         l = OUT+"/part.txt"; open(l, "w").write("".join(f"file '{OUT}/{f}/s{k:03d}.mkv'\n" for k in range(a, b))); mux(["-f", "concat", "-safe", "0", "-i", l], f"{FIN}/{NAME[f]}_part{i+1}of{n}.mp4", ["-c:v", "copy", "-tag:v", "hvc1"], 10*a, 10*b)
 def pieces(f, wait=False):
     """The light copy, ten seconds at a time, next to a running render if need be ($FL_JOBS pieces at once). The quality settings keep each film below 400 MB."""

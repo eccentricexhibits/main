@@ -79,7 +79,7 @@ export void earth_rows(const uniform Cam * uniform c, uniform float R[], uniform
         cr = s.r*(day_k*str + skyamb*0.55f); cg = s.g*(day_k*stg + skyamb*0.85f); cb = s.b*(day_k*stb + skyamb*1.35f);
         // sun glint on open water
         float3 H = norm3((float3)S - d); float nh = max(dot3(N,H),0.f); float water = (1-cl)*sstep(0.02f,-0.015f, s.r - s.b*0.85f);
-        float a2 = 0.022f; float den = nh*nh*(a2-1)+1; float D = a2/(PI*den*den); float F = 0.02f + 0.98f*pow(1-max(dot3(H,(float3)S),0.f),5.f);
+        float a2 = 0.022f; float den = nh*nh*(a2-1)+1; float D = a2/(PI*den*den); float F = 0.02f + 0.98f*spow(1-max(dot3(H,(float3)S),0.f),5.f);
         float gl = E->glint*E->sunI*water*D*F*0.25f/max(mu,0.12f)*sstep(0.f,0.08f,cs); cr += gl*str; cg += gl*stg; cb += gl*stb;
         // moonlight
         float ml = E->moonI*max(dot3(N,(float3)MS),0.f)/PI; cr += s.r*ml*0.80f; cg += s.g*ml*0.92f; cb += s.b*ml*1.15f;
@@ -177,14 +177,14 @@ export void body_rows(const uniform Cam * uniform c, uniform float R[], uniform 
           float3 east = mk3(-sin(lon), cos(lon), 0), north = cross3(N, east); N = norm3(N - east*gx - north*gy);
         }
         float nl = dot3(N,(float3)Sb0); float geo = dot3(norm3(mk3(P.x,P.y,P.z*iq)),(float3)Sb0); 
-        float k = sat(nl)*sstep(-0.02f, Q->term, geo); if (Q->minn > 0) k = pow(sat(nl), Q->minn)*pow(max(mu,1e-3f), Q->minn-1.f)*sstep(-0.05f,0.12f,geo)*sat(nl*20+1);
+        float k = sat(nl)*sstep(-0.02f, Q->term, geo); if (Q->minn > 0) k = spow(sat(nl), Q->minn)*spow(max(mu,1e-3f), Q->minn-1.f)*sstep(-0.05f,0.12f,geo)*sat(nl*20+1);
         float sh = 1;
         if (Q->has_ring) { // ring shadow on the globe
           float3 Pb = mk3(P.x,P.y,P.z*Q->flat); float ts = -Pb.z/select(abs(Sb0.z)<1e-5f,1e-5f,Sb0.z); float rx = Pb.x+Sb0.x*ts, ry = Pb.y+Sb0.y*ts; float rr = sqrt(rx*rx+ry*ry);
           float ru = (rr-Q->ring0)/(Q->ring1-Q->ring0); cif (ts > 0 && ru > 0 && ru < 1) { RGBA q = tex_bilin(RTx, ru, 0.5f, 2); sh = 1 - 0.92f*sat(q.a*Q->ringT); }
         }
         float lk = 1 - Q->limb*(1-mu)*(1-mu); k *= Q->sunI*sh*lk;
-        float hz = Q->haze*pow(sat(1-mu)+1e-6f, 3.f)*sat(geo*1.5f+0.1f)*Q->sunI*sh;
+        float hz = Q->haze*spow(sat(1-mu)+1e-6f, 3.f)*sat(geo*1.5f+0.1f)*Q->sunI*sh;
         float rr = s.r*(k + Q->amb[0]) + hz*Q->hazec[0], gg = s.g*(k + Q->amb[1]) + hz*Q->hazec[1], bb = s.b*(k + Q->amb[2]) + hz*Q->hazec[2];
         r = r*(1-edge) + rr*edge*Q->expo; g = g*(1-edge) + gg*edge*Q->expo; bl = bl*(1-edge) + bb*edge*Q->expo;
       }

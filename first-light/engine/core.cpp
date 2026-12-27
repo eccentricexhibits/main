@@ -113,13 +113,13 @@ long fl_model_draw(const Cam* c, Model* m, const Geo* g, const World* w, const T
 RTCScene fl_model_scene(Model* m) { return m->top; }
 
 // Bloom: energy-preserving blur pyramid. weights per level; amount = fraction of light scattered.
-long fl_bad = 0;
+long fl_bad = 0;        // counted since the program started
 long fl_nbad() { return fl_bad; }
-void fl_bloom(float** P, int W, int H, int lev, const float* wt, float amount, float thresh) { /* one bad pixel would spread through the glow: replace non-finite values by black, using the bit pattern so fast math cannot skip the test */ long nbad = 0;
+void fl_bloom(float** P, int W, int H, int lev, const float* wt, float amount, float thresh) { /* one bad pixel would spread through the glow: replace non-finite and impossibly bright values (over a million) by black, using the bit pattern so fast math cannot skip the test */ long nbad = 0;
   for (int ch = 0; ch < 3; ch++) { unsigned* q = (unsigned*)P[ch]; const long n = (long)W*H;
 _Pragma("omp parallel for reduction(+:nbad)")
-    for (long i = 0; i < n; i++) { bool b = (q[i] & 0x7f800000u) == 0x7f800000u; nbad += b; q[i] = b ? 0u : q[i]; } }
-  fl_bad = nbad;
+    for (long i = 0; i < n; i++) { bool b = (q[i] & 0x7fffffffu) > 0x49742400u; nbad += b; q[i] = b ? 0u : q[i]; } }
+  fl_bad += nbad;
   for (int ch = 0; ch < 3; ch++) { std::vector<std::vector<float>> S(lev+1); std::vector<int> ws(lev+1), hs(lev+1); ws[0] = W; hs[0] = H; const float* src = P[ch];
     for (int l = 1; l <= lev; l++) { ws[l] = ws[l-1]/2; hs[l] = hs[l-1]/2; S[l].resize((size_t)ws[l]*hs[l]); std::vector<float> t((size_t)ws[l]*hs[l]); const float* s = l == 1 ? src : S[l-1].data();
       ROWS(hs[l], 16) down2(s, S[l].data(), ws[l-1], hs[l-1], y0, std::min(y0+16, hs[l]));

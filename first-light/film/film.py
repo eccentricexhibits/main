@@ -93,7 +93,7 @@ def encoder(f, path):
     pin = ["taskset", "-c", os.environ["FL_ENCCORE"]] if os.environ.get("FL_ENCCORE") else []      # the encoders can share a processor core of their own
     return subprocess.Popen([*pin, "ffmpeg", "-v", "error", "-y", "-thread_queue_size", "2", "-threads", "1", "-f", "rawvideo", "-pix_fmt", "yuv420p10le", "-s", f"{f.W}x{f.H}", "-r", str(f.fps), "-i", "-", "-c:v", "libx265", "-preset", os.environ.get("FL_PRESET", "superfast"), *ENC[f.name], "-x265-params", x, "-pix_fmt", "yuv420p10le", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv", "-f", "matroska", path], stdin=subprocess.PIPE)
 def segment(f, k, path):
-    n0, n1 = int(round(k*SEG*f.fps)), int(round(min((k+1)*SEG, DUR)*f.fps)); tmp = path+".part"; p = encoder(f, tmp); Q = queue.Queue(3); bad = [0]
+    n0, n1 = int(round(k*SEG*f.fps)), int(round(min((k+1)*SEG, DUR)*f.fps)); tmp = path+".part"; p = encoder(f, tmp); Q = queue.Queue(3); bad = -fl.L.fl_nbad()
     def pump():
         while True:
             b = Q.get()
@@ -101,8 +101,8 @@ def segment(f, k, path):
             p.stdin.write(b.tobytes() if not b.flags.c_contiguous else memoryview(b))
         p.stdin.close()
     th = threading.Thread(target=pump); th.start()
-    for n in range(n0, n1): A = compose(f, n/f.fps); bad[0] += fl.L.fl_nbad(); Q.put(fl.to_yuv10(A, grading(f, n)))
-    Q.put(None); th.join(); assert p.wait() == 0, "encoder failed"; os.replace(tmp, path); return n1-n0, bad[0]
+    for n in range(n0, n1): A = compose(f, n/f.fps); Q.put(fl.to_yuv10(A, grading(f, n)))
+    Q.put(None); th.join(); assert p.wait() == 0, "encoder failed"; os.replace(tmp, path); return n1-n0, bad+fl.L.fl_nbad()
 def claim(path):
     """Reserve a piece for this worker. A reservation left by a worker that no longer runs is taken over."""
     l = path+".lock"
@@ -120,12 +120,12 @@ def main():
         f = fl.FORMATS[sys.argv[2]].scaled(float(sys.argv[5]) if len(sys.argv) > 5 else 1.0); t = float(sys.argv[3]); a = time.time(); A = compose(f, t); im = fl.to_rgb8(A, grading(f, int(t*f.fps))); fl.save(im, sys.argv[4]); print(f"{time.time()-a:.2f}s bad {fl.L.fl_nbad()}")
     elif c == "sheet":
         import cv2
-        k, a, b, st = map(float, sys.argv[3:7]); names = sys.argv[7].split(",") if len(sys.argv) > 7 else ["wide"]; h = int(os.environ.get("H", "180")); nc = int(os.environ.get("COLS", "6")); cells = []
+        k, a, b, st = map(float, sys.argv[3:7]); names = sys.argv[7].split(",") if len(sys.argv) > 7 else ["wide"]; h = int(os.environ.get("H", "180")); nb = 0; nc = int(os.environ.get("COLS", "6")); cells = []
         for t in np.arange(a, b+1e-6, st):
             row = []
             for n in names:
                 f = fl.FORMATS[n].scaled(k); A = compose(f, float(t)); im = fl.to_rgb8(A, grading(f, int(t*f.fps)))
-                if fl.L.fl_nbad(): print("bad pixels", n, t, fl.L.fl_nbad(), flush=True)
+                if fl.L.fl_nbad() > nb: nb = fl.L.fl_nbad(); print("bad pixels so far", n, t, nb, flush=True)
                 row.append(cv2.resize(im, (int(im.shape[1]*h/im.shape[0]), h), interpolation=cv2.INTER_AREA))
             im = np.hstack(row); im = cv2.putText(im.copy(), f"{t:.1f}", (6, 16), cv2.FONT_HERSHEY_SIMPLEX, .48, (255, 220, 90), 1, cv2.LINE_AA); cells.append(np.pad(im, ((0, 3), (0, 3), (0, 0))))
         while len(cells) % nc: cells.append(np.zeros_like(cells[0]))

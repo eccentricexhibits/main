@@ -38,7 +38,7 @@ static noinline float3 env(const uniform World * uniform w, const uniform Tex * 
       float t = b - sqrt(max(r2 - dd, 0.f)); float3 N = norm3(d*t - (float3)C);
       float3 q = mk3(w->EM[0]*N.x+w->EM[1]*N.y+w->EM[2]*N.z, w->EM[3]*N.x+w->EM[4]*N.y+w->EM[5]*N.z, w->EM[6]*N.x+w->EM[7]*N.y+w->EM[8]*N.z);
       float u = satan2(q.y,q.x)/TWOPI + 0.5f, v = 0.5f - asin(clamp(q.z,-1.f,1.f))/PI; float fp = max(blur*t/w->Er, 0.004f)*earth->w/TWOPI; RGBA c = tex_tri(earth, u, v, fp);
-      float nl = dot3(N,S); float k = max(nl,0.f)*w->sunI/PI; float rim = pow(1 - max(-dot3(N,d),0.f), 4.f);
+      float nl = dot3(N,S); float k = max(nl,0.f)*w->sunI/PI; float rim = spow(1 - max(-dot3(N,d),0.f), 4.f);
       ec = mk3(c.r*k*sstep(-0.05f,0.35f,nl) + 0.010f*k, c.g*k*sstep(-0.05f,0.25f,nl)*0.98f + 0.022f*k, c.b*k*1.05f + 0.05f*k); ec = ec + mk3(0.06f,0.13f,0.27f)*(rim*k*1.1f + 0.012f*w->sunI*sstep(-0.12f,0.2f,nl)); ec = ec*w->Eamb;
     }
     // atmosphere glow at the horizon
@@ -177,7 +177,7 @@ inline void basis(float3 n, float3 &t, float3 &b) { float s = select(n.z >= 0, 1
 inline float3 sunlit(const uniform World * uniform w, const Surf &s, float3 V, float vis) {
   float3 S = mk3(w->sun[0],w->sun[1],w->sun[2]); float nl = max(dot3(s.N,S),0.f); float3 H = norm3(S+V); float nh = max(dot3(s.N,H),0.f), nv = max(dot3(s.N,V),0.02f), vh = max(dot3(V,H),0.f);
   float a = max(s.rough*s.rough, 0.004f); float a2 = a*a; float d = nh*nh*(a2-1)+1; float D_ = a2/(PI*d*d); float k = a*0.5f; float Gv = 1.f/((nl*(1-k)+k)*(nv*(1-k)+k)*4.f);
-  float fr = pow(1-vh,5.f); float3 F = s.F0 + (mk3(1,1,1)-s.F0)*fr; float3 dif = s.col*((1-s.metal)/PI);
+  float fr = spow(1-vh,5.f); float3 F = s.F0 + (mk3(1,1,1)-s.F0)*fr; float3 dif = s.col*((1-s.metal)/PI);
   float3 o = (dif + F*(min(D_*Gv, 400.f)))*(nl*w->sunI*vis); return mk3(o.x*w->sunc[0],o.y*w->sunc[1],o.z*w->sunc[2]);
 }
 static noinline float3 shade2(uniform RTCScene sc, const uniform Geo * uniform g, const uniform World * uniform w, const uniform Tex * uniform sky, const uniform Tex * uniform earth, const Hit &h, float3 O, float3 D, float pix) {
@@ -229,7 +229,7 @@ static noinline void sample(const uniform Cam * uniform c, uniform RTCScene sc, 
           }
           // specular bounce (GGX half-vector sample)
           { float a = max(s.rough*s.rough,0.0004f); float q = sqrt((1-u2)/(1+(a*a-1)*u2)); q = min(q,1.f); float sq = sqrt(max(1-q*q,0.f)); float ss,cc; sincos(TWOPI*u1,&ss,&cc); float3 T1,B1; basis(s.N,T1,B1); float3 H = norm3(T1*(sq*cc)+B1*(sq*ss)+s.N*q); if (s.rough <= 0.13f) H = s.N;
-            float3 rd = d - H*(2*dot3(d,H)); float nr = dot3(rd,s.Ng); rd = sel3(nr < 0.01f, norm3(rd + s.Ng*(0.02f-nr)), rd); float fr = pow(1-sat(dot3(V,H)),5.f)*(1-0.7f*s.rough); float3 F = s.F0 + (mk3(1,1,1)-s.F0)*fr;
+            float3 rd = d - H*(2*dot3(d,H)); float nr = dot3(rd,s.Ng); rd = sel3(nr < 0.01f, norm3(rd + s.Ng*(0.02f-nr)), rd); float fr = spow(1-sat(dot3(V,H)),5.f)*(1-0.7f*s.rough); float3 F = s.F0 + (mk3(1,1,1)-s.F0)*fr;
             Hit h2; trace(sc,Po,rd,1e-3f,1e4f,h2,all(s.rough <= 0.13f)); float3 L; cif (h2.ok) L = shade2(sc,g,w,sky,earth,h2,Po,rd,pix+s.rough*0.2f); else L = env(w,sky,earth,rd,a*0.6f);
             L = tame(L, 0.16f); float3 lr = mk3(F.x*L.x,F.y*L.y,F.z*L.z); if (s.rough > 0.13f) oi = oi + lr; else o = o + lr; }   // sharp mirrors carry no noise and stay unfiltered
           }
