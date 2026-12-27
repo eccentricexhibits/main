@@ -1,6 +1,6 @@
 """Python face of the First Light renderer: formats, cameras, textures, layers, grading and encoding."""
 import ctypes as C, numpy as np, os, json, math, subprocess
-SCR = os.environ.get("FL_WORK", "/tmp/claude-0/s/792665027933/scratchpad"); BUILD = os.environ.get("FL_BUILD", SCR + "/build"); TEXD = SCR + "/tex"; os.makedirs(TEXD, exist_ok=True)
+SCR = os.environ.get("FL_WORK") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "work"); BUILD = os.environ.get("FL_BUILD", SCR + "/build"); TEXD = SCR + "/tex"; os.makedirs(TEXD, exist_ok=True)
 L = C.CDLL(os.path.join(BUILD, "libfl.so")); f32 = np.float32
 fp = C.POINTER(C.c_float)
 def P(a, t=C.c_float): return a.ctypes.data_as(C.POINTER(t))

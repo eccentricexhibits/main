@@ -1,5 +1,5 @@
 """Put a finished render together: picture + stereo and 5.1 sound + subtitles + chapters, and a light H.264 copy that plays anywhere.
-  deliver.py <wide|imax|dome> [master] [light]      reads $FL_OUT/<fmt>_silent.mkv and $FL_OUT/audio/, writes $FL_OUT/final/"""
+  deliver.py <wide|imax|dome> [master] [light] | deliver.py sound      reads $FL_OUT/<fmt>_silent.mkv and $FL_OUT/audio/, writes $FL_OUT/final/"""
 import sys, os, subprocess, json
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE+"/engine")
 import fl
@@ -10,9 +10,13 @@ def run(*a): print(" ".join(a)[:300], flush=True); subprocess.run(a, check=True)
 def meta():
     p = OUT+"/chapters.txt"; c = CHAPTERS+[(600, "")]; open(p, "w").write(";FFMETADATA1\ntitle=First Light: the story of Hubble and Webb\ndate=2026\ncomment=Picture and data credits are at the end of the film and in the show notes.\n"+"".join(f"[CHAPTER]\nTIMEBASE=1/1000\nSTART={int(a*1000)}\nEND={int(b*1000)}\ntitle={t}\n" for (a, t), (b, _) in zip(c, c[1:]))); return p
 def mux(video, out, vopts):
-    run("ffmpeg", "-v", "error", "-stats_period", "60", "-y", "-i", video, "-i", AU+"/stereo.wav", "-i", AU+"/surround51.wav", "-i", OUT+"/first-light_en.srt", "-i", meta(), "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s", "-map_metadata", "4", "-map_chapters", "4", *vopts, "-c:a", "aac", "-b:a:0", "320k", "-b:a:1", "640k", "-c:s", "mov_text", "-metadata:s:a:0", "language=eng", "-metadata:s:a:0", "title=Stereo", "-metadata:s:a:1", "language=eng", "-metadata:s:a:1", "title=5.1 surround", "-metadata:s:s:0", "language=eng", "-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:s:0", "0", "-t", "600", "-movflags", "+faststart", out)
+    run("ffmpeg", "-v", "error", "-stats_period", "60", "-y", "-i", video, "-i", AU+"/stereo.wav", "-i", AU+"/surround51.wav", "-i", OUT+"/first-light_en.srt", "-i", meta(), "-map", "0:v", "-map", "1:a", "-map", "2:a", "-map", "3:s", "-map_metadata", "4", "-map_chapters", "4", *vopts, "-c:a", "aac", "-b:a:0", "320k", "-b:a:1", "640k", "-filter:a:1", "aformat=channel_layouts=5.1", "-c:s", "mov_text", "-metadata:s:a:0", "language=eng", "-metadata:s:a:0", "title=Stereo", "-metadata:s:a:1", "language=eng", "-metadata:s:a:1", "title=5.1 surround", "-metadata:s:s:0", "language=eng", "-disposition:a:0", "default", "-disposition:a:1", "0", "-disposition:s:0", "0", "-t", "600", "-movflags", "+faststart", out)
     j = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_streams", "-show_format", "-of", "json", out], capture_output=True, text=True).stdout); print(os.path.basename(out), f"{os.path.getsize(out)/1e6:.0f} MB, {float(j['format']['duration']):.2f} s", "|", "; ".join(f"{s['codec_name']} {s.get('width', '')}{'x' if 'width' in s else ''}{s.get('height', s.get('channels', ''))} {s.get('nb_frames', '')}" for s in j["streams"]), flush=True)
+def sound():
+    """The mixes as WAV files with their speaker order written into the header."""
+    for a, b, l in (("stereo", "first-light_stereo", "stereo"), ("surround51", "first-light_5.1", "5.1"), ("music_effects_stereo", "first-light_no-narration_stereo", "stereo"), ("music_effects_51", "first-light_no-narration_5.1", "5.1")): run("ffmpeg", "-v", "error", "-y", "-channel_layout", l, "-i", f"{AU}/{a}.wav", "-t", "600", "-c:a", "pcm_s24le", "-map_metadata", "-1", f"{FIN}/{b}.wav")
 def main():
+    if sys.argv[1] == "sound": os.makedirs(FIN, exist_ok=True); return sound()
     f = sys.argv[1]; what = sys.argv[2:] or ["master", "light"]; os.makedirs(FIN, exist_ok=True); v = f"{OUT}/{f}_silent.mkv"
     if "master" in what: mux(v, f"{FIN}/{NAME[f]}.mp4", ["-c:v", "copy", "-tag:v", "hvc1"])
     if "light" in what: n, s, q = LIGHT[f]; mux(v, f"{FIN}/{n}.mp4", ["-vf", f"scale={s}:flags=lanczos+accurate_rnd+full_chroma_int,format=yuv420p", "-c:v", "libx264", "-preset", "medium", "-crf", str(q), "-profile:v", "high", "-maxrate", "40M", "-bufsize", "40M", "-g", "48", "-x264-params", "aq-mode=3:aq-strength=0.9:deblock=-1,-1", "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709"])

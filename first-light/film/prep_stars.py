@@ -1,6 +1,6 @@
 """Build the naked-eye and telescopic star field from the Hipparcos (I/239) and Tycho-2 (I/259) catalogues."""
 import numpy as np, sys, os
-W = os.environ.get("FL_WORK", "/tmp/claude-0/s/792665027933/scratchpad"); C = W + "/assets/cat/"
+W = os.environ.get("FL_WORK") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "work"); C = W + "/assets/cat/"
 def rows(p, n):
     out = []; body = False
     for l in open(p, errors="replace"):

@@ -1,6 +1,6 @@
 """Sound engine: the C++ synthesizer, a tiny MIDI writer for the sampled orchestra, artificial halls, and gain helpers."""
 import os, sys, math, struct, subprocess, ctypes as C, numpy as np, hashlib
-HERE = os.path.dirname(os.path.abspath(__file__)); SCR = os.environ.get("FL_SCR", "/tmp/claude-0/s/792665027933/scratchpad"); WORK = SCR+"/mus"; os.makedirs(WORK, exist_ok=True)
+HERE = os.path.dirname(os.path.abspath(__file__)); SCR = os.environ.get("FL_WORK") or os.path.join(os.path.dirname(HERE), "work"); WORK = SCR+"/mus"; os.makedirs(WORK, exist_ok=True)
 SR = 48000; DUR = 604.0; NS = int(SR*DUR); SF = SCR+"/assets/sf/MuseScore_General.sf2"
 def _lib():
     s = HERE+"/synth.cpp"; o = f"{WORK}/synth_{hashlib.md5(open(s,'rb').read()).hexdigest()[:10]}.so"
