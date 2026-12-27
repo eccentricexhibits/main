@@ -44,15 +44,15 @@ def cut(NMAX=4200):
             m = 3 if cs == 256 else 2; S[Y+m:Y+cs-m, X+m:X+cs-m] = cv2.resize(q, (cs-2*m, cs-2*m), interpolation=cv2.INTER_AREA if 2*R+1 > cs else cv2.INTER_CUBIC).clip(0); rec.append(((X+m)/8192, (Y+m)/8192, (X+cs-m)/8192, (Y+cs-m)/8192, xx, yy, zz, mm, R, q.reshape(-1, 3).sum(0)[0]/q.sum())); X += cs
         X = 0; Y += cs
     HT = 4096 if Y <= 4096 else 8192; print("atlas height", Y, HT); S = S[:HT]; rec = np.array(rec, np.float32); rec[:, [1, 3]] *= 8192/HT; fl.make_tex("gals", S, 1, force=True); np.save(fl.TEXD+"/gals.npy", rec); print("stars left out", ns, [t[:5] for t in st_ if t[-1]][:40]); print("not stars", [t[:5] for t in st_ if not t[-1]][:20]); print("galaxies", len(rec), "z", np.percentile(rec[:, 6], [1, 25, 50, 75, 99]).round(2)); cv2.imwrite(fl.SCR+"/thumbs/gals.jpg", srgb8(1-np.exp(-1.6*S[:1536:1, :3072]))[..., ::-1])
-def quiet(im):
+def quiet(im, k_=1., scales=5):
     """Take the camera noise out of the photograph (0..1, as displayed) without softening the galaxies: at every scale, detail is kept where it stands above the noise around it."""
     H, W = im.shape[:2]; C = np.array([[1, 1, 1], [1, 0, -1], [1, -2, 1]], f32); C /= np.linalg.norm(C, axis=1, keepdims=True); out = np.zeros_like(im); ker = np.array([1, 4, 6, 4, 1], f32)/16
     for c in range(3):
         a = im@C[c]; o = np.zeros((H, W), f32)
-        for j in range(5):
+        for j in range(scales):
             k = np.zeros(4*2**j+1, f32); k[::2**j] = ker; b = cv2.sepFilter2D(a, -1, k, k, borderType=cv2.BORDER_REFLECT); w = a-b; a = b
             B = 200; m = np.abs(w[:H//B*B, :W//B*B:]).reshape(H//B, B, W//B, B).transpose(0, 2, 1, 3).reshape(H//B, W//B, -1)[..., ::7]; sd = cv2.resize(cv2.medianBlur((np.median(m, -1)/.6745).astype(f32), 5), (W, H), interpolation=cv2.INTER_LINEAR)      # noise here, at this scale
-            e = cv2.GaussianBlur(w*w, (0, 0), (1.6 if c == 0 else 2.4)*2**j*(.8 if j > 2 else 1)); g = np.clip(1-(2.3 if c == 0 else 3.0)*sd*sd/np.maximum(e, 1e-12), 0, 1); o += w*g*np.sqrt(g)
+            e = cv2.GaussianBlur(w*w, (0, 0), (1.6 if c == 0 else 2.4)*2**j*(.8 if j > 2 else 1)); g = np.clip(1-k_*(2.3 if c == 0 else 3.0)*sd*sd/np.maximum(e, 1e-12), 0, 1); o += w*g*np.sqrt(g)
         o += a; out += o[..., None]*C[c]
     return out
 def recut():
