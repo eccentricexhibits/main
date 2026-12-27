@@ -129,7 +129,7 @@ def round_sprite(fr, cam, tex, d, north, half_w, half_h, gain=1., alpha=0., offs
     d = norm(d); n = norm(north-(north@d)*d); S = fl.Wrap(); S.ax[:], S.ay[:], S.az[:] = np.cross(d, n), n, d; S.ku, S.kv = .5/half_w, .5/half_h; S.u0, S.v0 = .5-offset[0]*S.ku, .5+offset[1]*S.kv; S.gain, S.alpha, S.tile, S.turn = gain, alpha, tile, .0855; S.c0, S.c1 = back; fr.wrap(cam, S, fl.tex(tex))
 def momz(fr, f, u, U=17.0):
     """One long fall through a real Webb picture, two hundred-fold, to a single smudge of light."""
-    z = _T.setdefault("momn", {k: float(v) for k, v in np.load(fl.TEXD+"/mom.npz").items()}); up = norm(UP-(UP@COS)*COS); up = rotm(COS, (-10+16*fl.smoother(0, U, u))*D2R)@up; cam = rig(f, COS, up, tilt={"dome": 52.}); k = .93*fl.smoother(-1.0, 10.4, u)+.07*fl.smooth(7., U+4, u); half = {"wide": math.tan(31*D2R), "imax": math.tan(38*D2R), "dome": 1.20}[f.name]; px0 = half/{"wide": 6700., "imax": 6700., "dome": 5200.}[f.name]; s = px0*math.exp(k*{"wide": 5.35, "imax": 5.40, "dome": 5.75}[f.name]); W, H, cx, cy = z["W"], z["H"], z["cx"], z["cy"]; n = math.pi/2; north = up
+    z = _T.setdefault("momn", {k: float(v) for k, v in np.load(fl.TEXD+"/mom.npz").items()}); up = norm(UP-(UP@COS)*COS); up = rotm(COS, (-10+16*fl.smoother(0, U, u))*D2R)@up; cam = rig(f, COS, up, tilt={"dome": 52.}); s0 = fl.smooth(-1.6, 10.6, 0); k = .93*(fl.smooth(-1.6, 10.6, u)-s0)/(1-s0)+.07*fl.smooth(7., U+4, u); half = {"wide": math.tan(31*D2R), "imax": math.tan(38*D2R), "dome": 1.20}[f.name]; px0 = half/{"wide": 6700., "imax": 6700., "dome": 5200.}[f.name]; s = px0*math.exp(k*{"wide": 5.35, "imax": 5.40, "dome": 5.75}[f.name]); W, H, cx, cy = z["W"], z["H"], z["cx"], z["cy"]; n = math.pi/2; north = up
     b0 = 1.30*(1-fl.smooth(.30, .52, k)); c1 = fl.smooth(.10, .34, k); b1 = 1.30*c1*(1-fl.smooth(.60, .84, k))          # the sharper picture replaces the first one, c1 is how much of it is there
     if f.dome:
         if b0 > .003: round_sprite(fr, cam, "mom0", COS, north, W/2*s, H/2*s, b0, offset=((W/2-cx)*s, (cy-H/2)*s), tile=True)
@@ -140,5 +140,5 @@ def momz(fr, f, u, U=17.0):
     if b1 > .003 and not f.dome: flat_sprite(fr, cam, "mom1", COS, north, z["crop"]/2*s, z["crop"]/2*s, (b1,)*3, alpha=c1)
     h = 28.3/2*s; a = fl.smooth(.66, .97, k); e = fl.smooth(5.5, 9., u)
     if a > .003: flat_sprite(fr, cam, "mom2", COS, north, h, h, (1.25*a*(1+.05*math.sin(u*1.1)),)*3, offset=(-(z["smx"]-.5)*2*h, (z["smy"]-.5)*2*h))
-    tr = 13.6*fl.smoother(.4, 8.6, u); q = 1-.90*fl.smooth(6.0, 8.6, u); galaxy_field(fr, cam, COS, up, tr, KF[f.name]*1.25, .75*q*fl.smooth(0, 1.2, u), tiles=1, near=1.0, red=.15, seed=9) if q > .01 else None
+    tr = 13.6*fl.smooth(-.6, 9.2, u); q = 1-.90*fl.smooth(6.0, 8.6, u); galaxy_field(fr, cam, COS, up, tr, KF[f.name]*1.25, .75*q*fl.smooth(0, 1.2, u), tiles=1, near=1.0, red=.15, seed=9) if q > .01 else None
     T = cap4(); c = pulse(u, 9.0, 11., 15., 16.4); caption(T, fr, cam, COS, up, "mom", "momb", c, y={"wide": -11.5, "imax": -15., "dome": -21.}[f.name]); fr.bloom(.09); return dict(expo=1.)

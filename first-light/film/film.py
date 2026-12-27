@@ -56,8 +56,19 @@ def level(t):
         if a <= t <= b: return x+(y-x)*fl.smooth(a, b, t) if x != y else x
     return 0.0
 _F = {}
+# moments when things move so fast that they would jump across a big screen: (from, to, samples, how much of a frame the shutter stays open; a film camera has one half)
+FAST = [(110.4, 118.4, 3, .32), (278.7, 287.8, 8, .5), (509.4, 516.8, 6, .5), (545.9, 548.9, 6, .5)]
+_C = {}
 def compose(f, t):
-    """The picture at time t (linear light, exposure applied)."""
+    """The picture at time t (linear light, exposure applied), with motion blur where it is needed."""
+    for a, b, n, o in FAST:
+        if a < t < b:
+            h = o*fl.smooth(a, a+.6, t)*(1-fl.smooth(b-.6, b, t))/f.fps; C = _C.setdefault(f.name+str(f.W), fl.Frame(f)); C.clear()
+            for i in range(n): fl.SUB[:] = i, n; A = moment(f, t+((i+.5)/n-.5)*h); C.add(A, 1, 1/n)
+            fl.SUB[:] = 0, 1; return C
+    return moment(f, t)
+def moment(f, t):
+    """The picture at one instant."""
     if f.name+str(f.W) not in _F: _F[f.name+str(f.W)] = (fl.Frame(f), fl.Frame(f))
     A, B = _F[f.name+str(f.W)]; live = []
     for s in SHOTS:
