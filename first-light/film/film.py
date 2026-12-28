@@ -56,15 +56,15 @@ def level(t):
         if a <= t <= b: return x+(y-x)*fl.smooth(a, b, t) if x != y else x
     return 0.0
 _F = {}
-# moments when things move so fast that they would jump across a big screen: (from, to, samples, how much of a frame the shutter stays open; a film camera has one half)
+# moments when things move so fast that they would jump across a big screen: (from, to, samples (a number, or a rule for every moment), how much of a frame the shutter stays open; a film camera has one half)
 FAST = {"wide": [(110.4, 118.4, 3, .32), (278.7, 287.8, 8, .5), (509.4, 516.8, 6, .5), (545.9, 548.9, 6, .5)]}
-FAST["imax"] = FAST["wide"]; FAST["dome"] = [(278.7, 287.8, 7, .5), (509.4, 516.8, 4, .5), (545.9, 548.9, 5, .5)]          # the dome sees the launch from further away
+FAST["imax"] = FAST["wide"]; FAST["dome"] = [(278.7, 287.8, 7, .5), (509.4, 516.8, lambda t: 10 if t < 512.4 else 5, .5), (545.9, 548.9, 5, .5)]          # the dome sees the launch from further away
 _C = {}
 def compose(f, t):
     """The picture at time t (linear light, exposure applied), with motion blur where it is needed."""
     for a, b, n, o in FAST[f.name]:
         if a < t < b:
-            h = o*fl.smooth(a, a+.6, t)*(1-fl.smooth(b-.6, b, t))/f.fps; C = _C.setdefault(f.name+str(f.W), fl.Frame(f)); C.clear()
+            n = n(t) if callable(n) else n; h = o*fl.smooth(a, a+.6, t)*(1-fl.smooth(b-.6, b, t))/f.fps; C = _C.setdefault(f.name+str(f.W), fl.Frame(f)); C.clear()
             fl.OPEN[0] = h/n
             for i in range(n): fl.SUB[:] = i, n; A = moment(f, t+((i+.5)/n-.5)*h); C.add(A, 1, 1/n)
             fl.SUB[:] = 0, 1; fl.OPEN[0] = 0.; return C
