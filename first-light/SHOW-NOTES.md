@@ -24,6 +24,12 @@ For 5.1 sound, use `first-light_5.1.flac` instead.
 
 **Dome.** Equidistant ("angular") fisheye. The front of the theatre is at the bottom of the disc, the zenith at its centre. Captions stay near the front horizon. Average brightness is kept low, to limit light bouncing across the dome.
 
+Dome systems usually want the film in a format of their own, often as numbered single pictures. This command makes them from the joined master (allow about 200 GB of space):
+
+```
+ffmpeg -i first-light.mov -sws_flags accurate_rnd+full_chroma_int+lanczos -pix_fmt rgb24 first-light_%05d.png
+```
+
 **IMAX.** An IMAX theatre needs its own package (a DCP or IMAX's format) made from this master by a lab or by the theatre.
 
 **Sound.** The 5.1 mix is -23 LUFS, true peaks below -2 dB; the stereo mix is -17.5 LUFS. A second pair of mixes has everything except the narrator, so the film can be narrated in another language (`no-narration`). There are no sound effects in space, because there is no air there to carry sound. Rockets are heard only while they are in the atmosphere.
