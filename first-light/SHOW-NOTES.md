@@ -106,7 +106,7 @@ Checked on 27 December 2026.
 | Deep fields | [NASA: Hubble deep fields](https://science.nasa.gov/mission/hubble/science/universe-uncovered/hubble-deep-fields/) |
 | Webb: 18 segments, five-layer sunshield, gold coating | [NASA fact sheet](https://science.nasa.gov/mission/webb/fact-sheet/) |
 | 344 single points of failure | [NASA technical paper](https://ntrs.nasa.gov/citations/20220011964) |
-| Webb separated at 1,400 km | [ESA](https://www.esa.int/Science_Exploration/Space_Science/Webb/One_year_ago_a_perfect_launch_for_the_James_Webb_Space_Telescope) |
+| Webb separated at 1,400 km | [ESA](https://www.esa.int/Science_Exploration/Space_Science/Webb/One_year_ago_a_perfect_launch_for_the_James_Webb_Space_Telescope), [ESA video](https://www.esa.int/ESA_Multimedia/Videos/2021/12/Webb_separation_from_Ariane_5) |
 | Webb's First Deep Field | [NASA](https://science.nasa.gov/asset/webb/webbs-first-deep-field-nircam-image/) |
 | Cosmic Cliffs, peaks about seven light-years high | [NASA](https://science.nasa.gov/missions/webb/nasas-webb-reveals-cosmic-cliffs-glittering-landscape-of-star-birth/) |
 | Carbon dioxide on WASP-39 b | [NASA](https://science.nasa.gov/missions/webb/nasas-webb-detects-carbon-dioxide-in-exoplanet-atmosphere/) |
@@ -119,13 +119,13 @@ Checked on 27 December 2026.
 NASA material is generally not copyrighted. ESA/Hubble and ESA/Webb pictures are used under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Everyone below must stay credited if the film is shown or cut. The credits at the end of the film do this in short form.
 
 - **Hubble pictures** (Pillars of Creation, M100, Ultra Deep Field, galaxies): NASA, ESA, STScI, ESA/Hubble and the Hubble Heritage Team. Galaxy catalogue: UVUDF.
-- **Webb pictures** (First Deep Field, Pillars of Creation, Cosmic Cliffs): NASA, ESA, CSA, STScI, ESA/Webb. **MoM-z14 field:** NASA, ESA, CSA, STScI, Rohan Naidu (MIT); image processing: Joseph DePasquale (STScI).
-- **Roman picture:** NASA, STScI, Caltech/IPAC; image processing: Joseph DePasquale (STScI), Alyssa Pagan (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA Goddard).
-- **Andromeda:** Local Group Survey Team and T.A. Rector (University of Alaska Anchorage), NOIRLab/NSF/AURA, CC BY 4.0.
+- **Webb pictures** (First Deep Field, Pillars of Creation, Cosmic Cliffs): NASA, ESA, CSA, STScI, ESA/Webb. **[MoM-z14 field](https://esawebb.org/images/weic2603a/):** NASA, ESA, CSA, STScI, Rohan Naidu (MIT); image processing: Joseph DePasquale (STScI).
+- **[Roman picture](https://www.nasa.gov/news-release/nasa-releases-first-images-from-nancy-grace-roman-space-telescope/):** NASA, STScI, Caltech/IPAC; image processing: Joseph DePasquale (STScI), Alyssa Pagan (STScI), Robert Hurt (Caltech/IPAC), Dario Fadda (STScI), Maxime Rizzo (NASA Goddard).
+- **[Andromeda](https://noirlab.edu/public/images/noao-m31lgs_ubvIha):** Local Group Survey Team and T.A. Rector (University of Alaska Anchorage), NOIRLab/NSF/AURA, CC BY 4.0.
 - **Stars and Milky Way:** ESA/Gaia/DPAC; NASA Goddard Scientific Visualization Studio.
 - **Earth:** NASA Earth Observatory (Blue Marble, Black Marble), NASA GIBS/Worldview, and Harmonized Landsat Sentinel-2 imagery, which contains modified Copernicus Sentinel data 2023.
 - **Moon:** NASA Scientific Visualization Studio (CGI Moon Kit). **Jupiter:** NASA, ESA, STScI (OPAL). **Saturn:** NASA/JPL/Space Science Institute, NASA/ESA (OPAL).
-- **Spacecraft models** (Hubble, Webb, Roman, Shuttle): NASA 3D Resources, NASA Scientific Visualization Studio.
+- **Spacecraft models** (Hubble, Webb, Roman, Shuttle): [NASA 3D Resources](https://science.nasa.gov/3d-resources/). The Ariane 5 was modelled for the film from the dimensions given by [ESA](https://www.esa.int/Enabling_Support/Space_Transportation/Ariane/Ariane_5_ECA) and [CNES](https://cnes.fr/index%2Ephp/projets/ariane-5/lanceur).
 - **WASP-39 b spectrum:** JWST Transiting Exoplanet Community Early Release Science team, [Zenodo 6959427](https://zenodo.org/record/6959427), CC BY 4.0.
 - **Recordings:** NASA; ESA, CNES, Arianespace.
 - **Orchestra samples:** MuseScore_General SoundFont, MIT licence. FluidR3 © Frank Wen; mono conversion © Michael Cowgill; adaptation © S. Christian Collins; Temple Blocks © Ethan Winer; drumline cymbals © Michael Schorsch.
