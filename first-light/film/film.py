@@ -65,8 +65,9 @@ def compose(f, t):
     for a, b, n, o in FAST[f.name]:
         if a < t < b:
             h = o*fl.smooth(a, a+.6, t)*(1-fl.smooth(b-.6, b, t))/f.fps; C = _C.setdefault(f.name+str(f.W), fl.Frame(f)); C.clear()
+            fl.OPEN[0] = h/n
             for i in range(n): fl.SUB[:] = i, n; A = moment(f, t+((i+.5)/n-.5)*h); C.add(A, 1, 1/n)
-            fl.SUB[:] = 0, 1; return C
+            fl.SUB[:] = 0, 1; fl.OPEN[0] = 0.; return C
     return moment(f, t)
 def moment(f, t):
     """The picture at one instant."""

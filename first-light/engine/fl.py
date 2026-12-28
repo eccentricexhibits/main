@@ -174,6 +174,7 @@ class Model:
     def reshape(s, o, verts, normals): a, b = s.vb[o], s.vb[o+1]; s.V[a:b] = verts; s.N[a:b] = normals; L.fl_model_rebuild(C.c_void_p(s.h), o)
     def draw(s, fr, c, w, sky, earth, expo=1.0):
         g = Geo(); g.V, g.N, g.P0, g.I, g.mid, g.pbase, g.xf = (a.ctypes.data for a in (s.V, s.N, s.P0, s.I, s.mid, s.pb, s.xf)); g.mats = C.addressof(s.mats); g.UV = s.UV.ctypes.data if s.UV is not None else None; tp = (C.c_void_p*max(len(s.tn), 1))(*[C.addressof(tex(n)) for n in s.tn]); g.texs = C.addressof(tp); return L.fl_model_draw(C.byref(c), C.c_void_p(s.h), C.byref(g), C.byref(w), C.byref(sky), C.byref(earth if earth is not None else sky), *fr.ch, C.c_float(expo))
+OPEN = [0.]                                                                        # seconds between two such samples, 0 when there is only one
 SUB = [0, 1]                                                                       # which shutter sample of how many is being drawn (see film.compose)
 def world(sun, sunI=3.0, sunc=(1, 0.97, 0.92), sunr=0.0047, spp=6, frame=0, fill=(0, 0, 0), skyk=0.0, lobes=(), Ec=None, EM=None, Eamb=1.0, bounces=1, lamps=(), smin=2):
     i, n = SUB
